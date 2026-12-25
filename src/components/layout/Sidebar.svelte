@@ -2,7 +2,6 @@
   import { projectLabel } from '../../models/project-ui.mjs';
   import { agentLabel } from '../../models/interaction-model.mjs';
   import Button from '../common/Button.svelte';
-  import { SECTORS, type SectorId } from '../../app/config';
   import {
     activeModal,
     activePage,
@@ -14,7 +13,6 @@
     prefs,
     projectEditorMode,
     reactMascot,
-    setSector,
     updatePrefs
   } from '../../app/state';
   import { openSettings, resetProjectFilters, showPage } from '../../app/navigation';
@@ -29,10 +27,6 @@
     resetProjectFilters();
     reactMascot('scanning', 'scan');
     void configureAppShortcuts();
-  }
-
-  function handleSectorChange(e: Event) {
-    setSector((e.currentTarget as HTMLSelectElement).value as SectorId);
   }
 
   function openProjectModal(edit: boolean) {
@@ -101,24 +95,6 @@
       >
         +
       </Button>
-    </div>
-  </div>
-
-  <div>
-    <label class="field-label" style="margin:0 0 6px" for="sidebar-sector">SETOR</label>
-    <div class="project-select-wrap">
-      <select
-        id="sidebar-sector"
-        aria-label="Setor de atuação"
-        value={$prefs.sector}
-        onchange={handleSectorChange}
-      >
-        <option value="">Selecionar setor…</option>
-        {#each SECTORS as sector (sector.id)}
-          <option value={sector.id}>{sector.label}</option>
-        {/each}
-      </select>
-      <svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4" /></svg>
     </div>
   </div>
 

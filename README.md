@@ -4,23 +4,23 @@ Assistente portátil para Windows: consulta de divergências e parâmetros, atal
 
 ## Baixar Janus
 
-[**⬇ Baixar Janus para Windows — portátil (.zip)**](https://github.com/kawanlemesgeourbano/janus/releases/download/v1.0a.9/Janus-Windows-portatil.zip)
+[**⬇ Baixar Janus para Windows — portátil (.zip)**](https://github.com/kawanlemesgeourbano/janus/releases/download/v1.0a.10/Janus-Windows-portatil.zip)
 
 Extraia o ZIP em uma pasta onde você possa salvar arquivos e abra **Janus.exe**. Sem instalador e sem execução como administrador. Windows de 64 bits com Microsoft Edge WebView2 disponível. Os arquivos de licença e avisos ficam ocultos para manter apenas `Janus.exe` visível.
 
 O programa começa sem projetos cadastrados. Quem usa 1.0a precisa fechar o Janus e substituir o executável uma vez. Os dados locais são mantidos automaticamente em `%LOCALAPPDATA%\Janus\dados` (sem precisar de administrador). Depois, o atualizador verifica novas versões ao abrir, baixa o pacote assinado e aplica ao fechar. Aguarde alguns segundos antes de abrir novamente.
 
-[Detalhes do download e verificação SHA-256](https://github.com/kawanlemesgeourbano/janus/releases/tag/v1.0a.9). Esta é uma versão alpha.
+[Detalhes do download e verificação SHA-256](https://github.com/kawanlemesgeourbano/janus/releases/tag/v1.0a.10). Esta é uma versão alpha.
 
 ## Painel clássico
 
 <img src="docs/images/painel-classico.png" alt="Painel clássico do Janus com controles de Plugins e configurações no topo" width="330">
 
-Interface reconstruída em Svelte 5 em 4 camadas, totalmente responsiva (com modo compacto, janela redimensionável e maximização), cantos arredondados ou quadrados em **Configurações → Janela**, seleção de setor na tela inicial (**Produção**, **Controle de Qualidade**, **Atendimento Externo** ou **Gerência**), grupos de divergência recolhíveis/expansíveis e centralização automática do nome quando o personagem é ocultado.
+Interface reconstruída em Svelte 5 em 4 camadas com fonte padrão **JetBrains Mono**, controles de janela no padrão desktop (`Fixar | Minimizar · Maximizar · Fechar`), cantos arredondados configuráveis por chave simples em **Configurações → Janela**, escolha do setor na primeira abertura (**Produção**, **Controle de Qualidade**, **Atendimento Externo** ou **Gerência**) com ajuste em **Configurações → Geral**, grupos de divergência recolhíveis/expansíveis e centralização automática do nome quando o personagem é ocultado.
 
-O Janus ganhou novas expressões, animações de estado (`sleeping`, `scanning`, `focused`, `dizzy`, `annoyed`, `shy`, `proud`, `idea`, `glitch`) e efeitos sonoros sintetizados no próprio aplicativo. A opção **Sons do Janus** controla todos os efeitos. Ao sair do mouse, recolhe na posição habitual; ao voltar, expande. O alfinete mantém sobre outras janelas e **Configurações → Janela → Recolher automaticamente** controla esse comportamento separadamente.
+O chat com o Janus lê automaticamente o arquivo de divergências, parâmetros, orientações por categoria, trechos relevantes do PDF e o setor ativo do usuário assim que qualquer chave de IA (Gemini, OpenAI, Claude ou API compatível) é conectada.
 
-Plugins+ agora inclui sistema modular declarativo (`interface.theme` e `workspace.panel`) além do **Menu circular** reconstruído e do plugin opcional **Fontes**. Downloads oficiais mantêm a validação de assinatura. Quando um pacote de atualização estiver pronto, **Atualizar e reabrir** fecha, aplica, valida e abre o programa novamente.
+O Janus conta com novas expressões, animações de estado (`sleeping`, `scanning`, `focused`, `dizzy`, `annoyed`, `shy`, `proud`, `idea`, `glitch`) e efeitos sonoros sintetizados no próprio aplicativo. Plugins+ inclui sistema modular declarativo (`interface.theme` e `workspace.panel`), **Menu circular** com abertura/fechamento automático no hover, profundidade nos setores e aba de Divergências adaptada, além do plugin opcional **Fontes**.
 
 ## Fontes · plugin opcional
 

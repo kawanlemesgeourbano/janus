@@ -174,7 +174,46 @@ export async function showRadial(value = false) {
   if (changed) void savePrefs();
 }
 
+let radialHoverTimer = 0;
+
+export function enterRadialHover() {
+  window.clearTimeout(radialHoverTimer);
+  if (
+    get(radialShown) &&
+    get(compact) &&
+    get(radialRoute) === 'home' &&
+    !get(radialPicker) &&
+    !get(activeModal)
+  ) {
+    void showRadial(false);
+  }
+}
+
+export function leaveRadialHover() {
+  window.clearTimeout(radialHoverTimer);
+  if (
+    get(radialShown) &&
+    !get(compact) &&
+    get(radialRoute) === 'home' &&
+    !get(radialPicker) &&
+    !get(activeModal)
+  ) {
+    radialHoverTimer = window.setTimeout(() => {
+      if (
+        get(radialShown) &&
+        !get(compact) &&
+        get(radialRoute) === 'home' &&
+        !get(radialPicker) &&
+        !get(activeModal)
+      ) {
+        void showRadial(true);
+      }
+    }, 220);
+  }
+}
+
 export async function leaveRadial() {
+  window.clearTimeout(radialHoverTimer);
   if (!get(radialShown)) return;
   radialShown.set(false);
   radialPicker.set(false);

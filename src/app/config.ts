@@ -2,7 +2,7 @@
 import { validProject, mergeProjects } from '../models/project-ui.mjs';
 import { welcomeText } from '../models/interaction-model.mjs';
 
-export const APP_VERSION = '1.0a.9';
+export const APP_VERSION = '1.0a.10';
 export const STORAGE_PREFS_KEY = 'janus.preferences';
 
 export type CornerMode = 'rounded' | 'square';
@@ -26,7 +26,8 @@ export type ActiveModal =
   | 'shortcut-editor'
   | 'category-picker'
   | 'guidance-menu'
-  | 'document-guide';
+  | 'document-guide'
+  | 'sector-onboarding';
 
 export type Item = { key: string; category: string; text: string };
 export type Guidance = { parameters: { title: string; text: string }[]; notes: Record<string, string> };
@@ -43,6 +44,7 @@ export type Prefs = {
   settingsVersion: number;
   name: string;
   sector: SectorId;
+  sectorChosen: boolean;
   anchor: string;
   position?: { x: number; y: number };
   lastPosition?: { x: number; y: number };
@@ -74,7 +76,7 @@ export type Prefs = {
 export const EMPTY_PROJECT: City = { id: '', name: 'Nenhum projeto', source: '', items: [] };
 
 export const DEFAULT_PREFS: Prefs = {
-  settingsVersion: 13,
+  settingsVersion: 14,
   showHelp: true,
   autoGreeting: true,
   showDivergences: true,
@@ -82,6 +84,7 @@ export const DEFAULT_PREFS: Prefs = {
   showPickerGuidance: true,
   name: '',
   sector: '',
+  sectorChosen: false,
   anchor: 'top-right',
   smartTransparency: true,
   corners: 'rounded',
@@ -117,6 +120,11 @@ export function sanitizePrefs(saved: unknown, baseCatalog: City[]): { prefs: Pre
   if (typeof s.name === 'string') next.name = s.name.slice(0, 100);
   if (typeof s.sector === 'string' && VALID_SECTORS.has(s.sector)) {
     next.sector = s.sector as SectorId;
+  }
+  if (typeof s.sectorChosen === 'boolean') {
+    next.sectorChosen = s.sectorChosen;
+  } else if (next.sector) {
+    next.sectorChosen = true;
   }
   if (typeof s.anchor === 'string' && ['top-right', 'top-left', 'bottom-left', 'bottom-right', 'custom'].includes(s.anchor)) {
     next.anchor = s.anchor;

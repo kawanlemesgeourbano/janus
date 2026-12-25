@@ -24,7 +24,7 @@ export type FontState = {
   selectedNames: Partial<Record<FontRole, string>>;
 };
 
-const defaultFamily = "'Segoe UI',system-ui,sans-serif";
+const defaultFamily = "'JetBrains Mono','Segoe UI',system-ui,monospace";
 let dbPromise: Promise<IDBDatabase> | undefined;
 
 function database() {

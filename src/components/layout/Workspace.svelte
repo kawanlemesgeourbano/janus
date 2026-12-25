@@ -9,7 +9,7 @@
   import { activePluginPanels } from '../../modules/plugins/registry';
   import { Sound } from '../../modules/avatar/sound';
   import { tauriService } from '../../services/tauri';
-  import { APP_VERSION, SECTORS, type Item, type SectorId } from '../../app/config';
+  import { APP_VERSION, type Item } from '../../app/config';
   import {
     activeCity,
     activeModal,
@@ -41,7 +41,6 @@
     searchOverride,
     setAllGroupsCollapsed,
     setMascotActivity,
-    setSector,
     shortcutEditorTarget,
     toggleGroupCollapsed,
     updatePrefs
@@ -95,10 +94,6 @@
     resetProjectFilters();
     reactMascot('scanning', 'scan');
     void configureAppShortcuts();
-  }
-
-  function handleSectorChange(e: Event) {
-    setSector((e.currentTarget as HTMLSelectElement).value as SectorId);
   }
 
   function handleSearchInput(e: Event) {
@@ -224,24 +219,6 @@
           +
         </Button>
       </div>
-
-      <div class="sector-row" style="margin-top:8px;">
-        <label class="field-label" style="margin:0 0 4px;" for="workspace-sector">SETOR</label>
-        <div class="project-select-wrap">
-          <select
-            id="workspace-sector"
-            aria-label="Setor de atuação"
-            value={$prefs.sector}
-            onchange={handleSectorChange}
-          >
-            <option value="">Selecionar setor…</option>
-            {#each SECTORS as sector (sector.id)}
-              <option value={sector.id}>{sector.label}</option>
-            {/each}
-          </select>
-          <svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4" /></svg>
-        </div>
-      </div>
     </div>
 
     <div class="intro">
@@ -322,6 +299,74 @@
   <!-- Page: Divergences -->
   {#if $activePage === 'divergences' && ($prefs.showDivergences || $searchOverride)}
     <section id="divergences-page" class="content-page">
+      <div class="radial-div-toolbar" aria-label="Controles de divergências no menu circular">
+        <div class="radial-div-row">
+          <select
+            aria-label="Projeto ativo no menu circular"
+            value={$prefs.city}
+            disabled={!$catalog.length}
+            onchange={handleCityChange}
+          >
+            {#if !$catalog.length}
+              <option value="">Sem projeto</option>
+            {:else}
+              {#each $catalog as item (item.id)}
+                <option value={item.id}>{projectLabel(item.name)}</option>
+              {/each}
+            {/if}
+          </select>
+          <button
+            type="button"
+            class="radial-div-mini-btn"
+            aria-label="Adicionar projeto ou importar PDF"
+            title="Adicionar projeto"
+            onclick={() => openProjectModal(false)}
+          >
+            +
+          </button>
+          <button
+            type="button"
+            class={['radial-div-mini-btn', $prefs.copyMode === 'paste' && 'active']}
+            aria-label={$prefs.copyMode === 'paste' ? 'Modo colar ativo' : 'Modo copiar ativo'}
+            title={$prefs.copyMode === 'paste' ? 'Colar (Ctrl+V)' : 'Copiar (Ctrl+C)'}
+            onclick={toggleCopyMode}
+          >
+            {$prefs.copyMode === 'paste' ? 'V' : 'C'}
+          </button>
+          {#if $groupedVisibleDivergences.length > 0}
+            <button
+              type="button"
+              class="radial-div-mini-btn"
+              aria-label={allCollapsed ? 'Expandir grupos' : 'Recolher grupos'}
+              title={allCollapsed ? 'Expandir grupos' : 'Recolher grupos'}
+              onclick={() => setAllGroupsCollapsed(!allCollapsed)}
+            >
+              {allCollapsed ? '▾' : '▴'}
+            </button>
+          {/if}
+        </div>
+        <div class="radial-div-row">
+          <input
+            type="search"
+            placeholder="Filtrar texto…"
+            aria-label="Buscar divergências no menu circular"
+            autocomplete="off"
+            value={$query}
+            oninput={handleSearchInput}
+          />
+          <select
+            aria-label="Filtrar categoria no menu circular"
+            value={$categoryFilter}
+            onchange={handleCategoryFilterChange}
+          >
+            <option value="">Categorias</option>
+            {#each $categoriesList as cat (cat)}
+              <option value={cat}>{cat}</option>
+            {/each}
+          </select>
+        </div>
+      </div>
+
       {#if $searchOpen}
         <div class="search-box animate-fade-up" id="search-panel">
           <span aria-hidden="true">⌕</span>

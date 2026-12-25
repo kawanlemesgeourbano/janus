@@ -11,6 +11,7 @@
   import CategoryPickerModal from '../modules/dialogs/CategoryPickerModal.svelte';
   import ShortcutEditorModal from '../modules/dialogs/ShortcutEditorModal.svelte';
   import InfoModals from '../modules/dialogs/InfoModals.svelte';
+  import SectorOnboardingModal from '../modules/dialogs/SectorOnboardingModal.svelte';
   import type { FontRole } from '../modules/fonts/fonts';
   import { applyActiveThemeModules, installedModules } from '../modules/plugins/registry';
   import { Sound } from '../modules/avatar/sound';
@@ -25,7 +26,7 @@
     radialRoute,
     radialShown
   } from './state';
-  import { bindNavigationRoot, setCompact } from './navigation';
+  import { bindNavigationRoot, enterRadialHover, leaveRadialHover, setCompact } from './navigation';
   import { tauriService } from '../services/tauri';
 
   let {
@@ -76,16 +77,23 @@
 
   function handleMouseEnter() {
     window.clearTimeout(foldTimer);
-    if (tauriService.isNative && $compact && ($radialShown || $prefs.hover)) {
+    if ($radialShown) {
+      enterRadialHover();
+      return;
+    }
+    if (tauriService.isNative && $compact && $prefs.hover) {
       void setCompact(false);
     }
   }
 
   function handleMouseLeave() {
+    if ($radialShown) {
+      leaveRadialHover();
+      return;
+    }
     if (
       tauriService.isNative &&
-      ($radialShown || $prefs.hover) &&
-      (!$radialShown || $radialRoute === 'home') &&
+      $prefs.hover &&
       !$compact &&
       !$chatOpen &&
       !$pickerState.active &&
@@ -159,6 +167,7 @@
   <CategoryPickerModal />
   <ShortcutEditorModal />
   <InfoModals />
+  <SectorOnboardingModal />
 </div>
 
 <style>

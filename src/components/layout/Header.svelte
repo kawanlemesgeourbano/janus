@@ -17,7 +17,7 @@
     showMascot,
     updatePrefs
   } from '../../app/state';
-  import { dockWindow, setCompact, toggleMaximize } from '../../app/navigation';
+  import { dockWindow, enterRadialHover, leaveRadialHover, setCompact, toggleMaximize } from '../../app/navigation';
 
   let logoCanvas: HTMLCanvasElement | undefined = $state();
   let lastHeaderPress = { time: 0, x: 0, y: 0 };
@@ -97,15 +97,19 @@
   onpointerdown={handleHeaderPointerDown}
   ondblclick={handleHeaderDblClick}
 >
-  <div class="topbar-left">
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="topbar-left" onmouseenter={enterRadialHover} onmouseleave={leaveRadialHover}>
     {#if $showMascot}
       <MascotCanvas />
     {/if}
   </div>
 
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="brand"
     title={$prefs.showHelp ? 'Clique para reproduzir · dois cliques no cabeçalho para ajustar' : undefined}
+    onmouseenter={enterRadialHover}
+    onmouseleave={leaveRadialHover}
   >
     <canvas
       bind:this={logoCanvas}
@@ -118,75 +122,94 @@
     ></canvas>
   </div>
 
-  <div class="window-actions">
-    {#if $compact && !$chatOpen}
-      <Button
-        id="expand"
-        variant="icon"
-        aria-label="Expandir painel"
-        title={$prefs.showHelp ? 'Expandir painel' : undefined}
-        onclick={() => void setCompact(false)}
-      >
-        ↗
-      </Button>
-    {:else if !$radialShown}
-      <Button
-        id="maximize"
-        variant="icon"
-        aria-label={$maximized ? 'Restaurar tamanho do painel' : 'Aumentar tamanho do painel'}
-        title={$prefs.showHelp ? ($maximized ? 'Restaurar tamanho' : 'Aumentar janela') : undefined}
-        onclick={() => void toggleMaximize()}
-      >
-        {#if $maximized}
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <rect x="4" y="8" width="11" height="11" rx="1.5" />
-            <path d="M9 8V5.5A1.5 1.5 0 0 1 10.5 4H18.5A1.5 1.5 0 0 1 20 5.5V13.5A1.5 1.5 0 0 1 18.5 15H15" />
-          </svg>
-        {:else}
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <rect x="4" y="4" width="16" height="16" rx="1.5" />
-          </svg>
-        {/if}
-      </Button>
-    {/if}
+  <div
+    class="window-actions"
+    role="toolbar"
+    aria-label="Controles da janela"
+    onmouseenter={enterRadialHover}
+    onmouseleave={leaveRadialHover}
+  >
+    <Button
+      id="pin"
+      variant="icon"
+      class="win-ctrl win-pin"
+      selected={$prefs.pinned}
+      aria-pressed={$prefs.pinned}
+      aria-label={$prefs.pinned ? 'Desafixar janela do topo' : 'Fixar janela sobre outras'}
+      title={$prefs.showHelp ? ($prefs.pinned ? 'Fixado no topo · clique para soltar' : 'Fixar sobre outras janelas') : undefined}
+      onclick={() => void togglePin()}
+    >
+      <svg viewBox="0 0 24 24" width="14" height="14" fill={$prefs.pinned ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m9 3 6 0-1 6 4 4v2H6v-2l4-4-1-6Z" />
+        <path d="M12 15v6" fill="none" />
+      </svg>
+    </Button>
 
-    {#if !$compact}
+    <span class="chrome-divider" aria-hidden="true"></span>
+
+    <div class="os-window-controls">
+      {#if $compact && !$chatOpen}
+        <Button
+          id="expand"
+          variant="icon"
+          class="win-ctrl"
+          aria-label="Expandir painel"
+          title={$prefs.showHelp ? 'Expandir painel' : undefined}
+          onclick={() => void setCompact(false)}
+        >
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M7 17 17 7M9 7h8v8" />
+          </svg>
+        </Button>
+      {:else if !$radialShown}
+        {#if !$chatOpen}
+          <Button
+            id="collapse"
+            variant="icon"
+            class="win-ctrl"
+            aria-label="Recolher ou minimizar painel"
+            title={$prefs.showHelp ? 'Recolher painel' : undefined}
+            onclick={handleCollapse}
+          >
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M5 12h14" />
+            </svg>
+          </Button>
+        {/if}
+
+        <Button
+          id="maximize"
+          variant="icon"
+          class="win-ctrl"
+          aria-label={$maximized ? 'Restaurar tamanho da janela' : 'Maximizar janela'}
+          title={$prefs.showHelp ? ($maximized ? 'Restaurar tamanho' : 'Maximizar janela') : undefined}
+          onclick={() => void toggleMaximize()}
+        >
+          {#if $maximized}
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true">
+              <rect x="4" y="8" width="11" height="11" rx="1.2" />
+              <path d="M9 8V5.2A1.2 1.2 0 0 1 10.2 4H18.8A1.2 1.2 0 0 1 20 5.2V13.8A1.2 1.2 0 0 1 18.8 15H15" />
+            </svg>
+          {:else}
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true">
+              <rect x="4.5" y="4.5" width="15" height="15" rx="1.2" />
+            </svg>
+          {/if}
+        </Button>
+      {/if}
+
       <Button
-        id="pin"
+        id="close"
         variant="icon"
-        class="pin-icon"
-        selected={$prefs.pinned}
-        aria-pressed={$prefs.pinned}
-        aria-label="Fixar sobre outras janelas"
-        title={$prefs.showHelp ? 'Fixar sobre outras janelas' : undefined}
-        onclick={() => void togglePin()}
+        class="win-ctrl win-close"
+        aria-label="Fechar Janus"
+        title={$prefs.showHelp ? 'Fechar Janus' : undefined}
+        onclick={handleClose}
       >
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="m9 3 6 0-1 6 4 4v2H6v-2l4-4-1-6Z M12 15v7" />
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M6 6 18 18M18 6 6 18" />
         </svg>
       </Button>
-    {/if}
-
-    {#if !$compact && !$chatOpen}
-      <Button
-        id="collapse"
-        variant="icon"
-        aria-label={$radialShown ? 'Minimizar Janus' : 'Recolher painel'}
-        title={$prefs.showHelp ? ($radialShown ? 'Minimizar Janus' : 'Recolher painel') : undefined}
-        onclick={handleCollapse}
-      >
-        −
-      </Button>
-    {/if}
-
-    <Button
-      id="close"
-      variant="icon"
-      aria-label="Fechar Janus"
-      title={$prefs.showHelp ? 'Fechar Janus' : undefined}
-      onclick={handleClose}
-    >
-      ×
-    </Button>
+    </div>
   </div>
 </header>

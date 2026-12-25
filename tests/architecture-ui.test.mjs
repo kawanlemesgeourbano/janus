@@ -23,10 +23,65 @@ test('corner mode and sector preferences sanitize valid and invalid values safel
   assert.equal(sanitizePrefs({ corners: 'invalid-value' }, []).prefs.corners, 'rounded');
 
   assert.equal(sanitizePrefs(null, []).prefs.sector, '');
+  assert.equal(sanitizePrefs(null, []).prefs.sectorChosen, false);
   for (const sector of ['producao', 'controle-qualidade', 'atendimento-externo', 'gerencia']) {
-    assert.equal(sanitizePrefs({ sector }, []).prefs.sector, sector);
+    const hydrated = sanitizePrefs({ sector }, []).prefs;
+    assert.equal(hydrated.sector, sector);
+    assert.equal(hydrated.sectorChosen, true);
   }
   assert.equal(sanitizePrefs({ sector: 'setor-invalido' }, []).prefs.sector, '');
+  assert.equal(sanitizePrefs({ sector: '', sectorChosen: true }, []).prefs.sectorChosen, true);
+});
+
+test('operational AI context packs divergences, parameters, sector focus, and keyword-matched PDF excerpts', () => {
+  const aiModule = moduleAt('../src/modules/ai/ai.ts', {
+    require: (id) => {
+      if (id.includes('tauri')) return { tauriService: { isNative: false } };
+      if (id.includes('interaction-model')) return { firstNames: (v) => v, welcomeKey: () => 'k', welcomeText: (v) => v };
+      if (id.includes('config')) {
+        return {
+          SECTORS: [
+            { id: 'producao', label: 'Produção' },
+            { id: 'controle-qualidade', label: 'Controle de Qualidade' },
+            { id: 'atendimento-externo', label: 'Atendimento Externo' },
+            { id: 'gerencia', label: 'Gerência' }
+          ]
+        };
+      }
+      throw new Error(`Unexpected require: ${id}`);
+    }
+  });
+
+  const longDoc = [
+    'Resumo inicial do contrato municipal de recadastramento.',
+    'A'.repeat(3000),
+    'Cláusula de testada e recuo frontal: divergência obrigatória acima de 0,50 m.',
+    'B'.repeat(3000)
+  ].join('\n\n');
+
+  const ctx = aiModule.buildOperationalContext({
+    city: {
+      id: 'cidade-teste',
+      name: 'Cidade Exemplo',
+      source: 'Manual_Divergencias.pdf',
+      items: [{ key: 'area-1', category: 'Área do lote', text: 'Área diverge da planta cadastral.' }],
+      documentText: longDoc
+    },
+    projectDisplayName: 'Cidade Exemplo',
+    guidance: {
+      parameters: [{ title: 'Tolerância de área', text: 'Até 5% conforme norma local.' }],
+      notes: { 'Área do lote': 'Conferir matrícula antes de aplicar.' }
+    },
+    sector: 'controle-qualidade',
+    question: 'Qual regra vale para recuo frontal e testada?'
+  });
+
+  assert.equal(ctx.projeto, 'Cidade Exemplo');
+  assert.equal(ctx.setor.nome, 'Controle de Qualidade');
+  assert.equal(ctx.resumoProjeto.totalDivergencias, 1);
+  assert.equal(ctx.divergenciasPorCategoria['Área do lote'].length, 1);
+  assert.equal(ctx.parametros.length, 1);
+  assert.ok(ctx.trechosDocumentoPdf.includes('recuo frontal'));
 });
 
 test('modular plugin validator accepts safe theme and panel manifests and rejects unsafe permissions', () => {

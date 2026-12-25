@@ -80,13 +80,12 @@ jobs:
           cat <<'EOF' > release-out/notes.md
           Pacote portátil Windows compilado nativamente (MSVC).
 
-          - Interface reconstruída em Svelte 5 em 4 camadas, responsiva, redimensionável e com maximização.
-          - Novas animações de estado, expressões e efeitos sonoros sintetizados do Janus.
-          - Seleção de setor na tela inicial (Produção, Controle de Qualidade, Atendimento Externo e Gerência).
-          - Cantos arredondados/quadrados em Configurações → Janela e centralização do nome ao ocultar o Janus.
-          - Sistema modular declarativo em Plugins+ (temas e painéis) e Menu circular reconstruído.
-          - Dados locais em `%LOCALAPPDATA%\Janus\dados` (sem administrador) e arquivos auxiliares ocultos.
-          - Correções no atualizador portátil para arquivos ocultos, permissões de janela e verificação de saúde rápida.
+          - Fonte padrão atualizada para **JetBrains Mono** embutida localmente (com licença OFL).
+          - Menu circular com abertura/fechamento automático no hover (sem botão manual), módulos com profundidade e aba de Divergências adaptada com barra compacta.
+          - Controles de janela reorganizados no padrão desktop (`Fixar | Minimizar · Maximizar · Fechar`).
+          - Seleção de setor na primeira abertura e ajuste em **Configurações → Geral**; cantos arredondados como chave simples em **Configurações → Janela**.
+          - Chat do Janus configurado para ler automaticamente divergências, parâmetros, orientações por categoria, trechos do PDF e setor do projeto ativo ao conectar uma chave de IA.
+          - Dados locais em `%LOCALAPPDATA%\Janus\dados` (sem administrador), arquivos auxiliares ocultos e atualizador portátil endurecido.
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-out/Janus-Windows-portatil.zip release-out/Janus-SHA256.txt --clobber

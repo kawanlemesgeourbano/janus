@@ -26,8 +26,8 @@
   .j-card {
     background: var(--surface-card-strong);
     border: 1px solid var(--border-card);
-    border-radius: var(--radius-lg);
-    padding: 13px 14px;
+    border-radius: var(--radius-md);
+    padding: 10px 12px;
     transition: border-radius 0.2s ease, border-color 0.16s ease;
   }
 
@@ -36,16 +36,16 @@
   }
 
   .j-card h3 {
-    font-size: 12px;
+    font-size: 11.5px;
     color: var(--accent);
-    font-weight: 650;
-    margin: 0 0 5px;
+    font-weight: 700;
+    margin: 0 0 4px;
   }
 
   .j-card-desc {
-    font-size: 10.5px;
-    line-height: 1.55;
+    font-size: 10px;
+    line-height: 1.5;
     color: var(--ink-muted);
-    margin: 0 0 8px;
+    margin: 0 0 6px;
   }
 </style>

@@ -7,7 +7,7 @@
   import { connectAiAgent, disconnectAiAgent, PROVIDER_DEFAULTS, providerFormatHelp } from '../ai/ai';
   import { agentLabel } from '../../models/interaction-model.mjs';
   import { tauriService } from '../../services/tauri';
-  import type { SettingsSection } from '../../app/config';
+  import { SECTORS, type SectorId, type SettingsSection } from '../../app/config';
   import {
     activeModal,
     activePage,
@@ -22,6 +22,7 @@
     reactMascot,
     savePrefs,
     setCornerMode,
+    setSector,
     settingsSection,
     shortcutError,
     systemName,
@@ -307,8 +308,8 @@
         </label>
       </Card>
 
-      <Card title="Nome de usuário">
-        <label class="field-label" style="margin-top:4px;" for="user-name">NOME DE EXIBIÇÃO</label>
+      <Card title="Perfil e setor">
+        <label class="field-label" style="margin-top:2px;" for="user-name">NOME DE EXIBIÇÃO</label>
         <input
           id="user-name"
           maxlength="100"
@@ -324,6 +325,19 @@
             ? `Nome do Windows: ${$systemName}`
             : 'O Windows não informou um nome de exibição. Você pode preencher acima.'}
         </p>
+
+        <label class="field-label" style="margin-top:10px;" for="settings-sector">SETOR DE ATUAÇÃO</label>
+        <select
+          id="settings-sector"
+          aria-label="Setor de atuação"
+          value={$prefs.sector}
+          onchange={(e) => setSector((e.currentTarget as HTMLSelectElement).value as SectorId)}
+        >
+          <option value="">Não definido</option>
+          {#each SECTORS as sector (sector.id)}
+            <option value={sector.id}>{sector.label}</option>
+          {/each}
+        </select>
       </Card>
 
       <Card title="Atualizações">
@@ -353,27 +367,6 @@
         </div>
       </Card>
     {:else if $settingsSection === 'window'}
-      <Card title="Estilo dos cantos" description="Alterne entre cantos arredondados suaves ou cantos quadrados retos em toda a interface.">
-        <div class="corner-switch-row" role="group" aria-label="Estilo dos cantos da janela">
-          <button
-            type="button"
-            class:active={$prefs.corners === 'rounded'}
-            aria-pressed={$prefs.corners === 'rounded'}
-            onclick={() => setCornerMode('rounded')}
-          >
-            Cantos arredondados
-          </button>
-          <button
-            type="button"
-            class:active={$prefs.corners === 'square'}
-            aria-pressed={$prefs.corners === 'square'}
-            onclick={() => setCornerMode('square')}
-          >
-            Cantos quadrados
-          </button>
-        </div>
-      </Card>
-
       <Card title="Posição habitual" description="Dois cliques no cabeçalho trazem o Janus de volta ou ajustam o tamanho.">
         <label class="field-label" style="margin-top:4px;" for="anchor">ONDE FICAR</label>
         <select
@@ -425,6 +418,18 @@
       </Card>
 
       <Card title="Aparência">
+        <label class="toggle">
+          <span>
+            <strong>Cantos arredondados</strong>
+            <small>Desative para usar cantos quadrados retos.</small>
+          </span>
+          <input
+            id="rounded-corners-toggle"
+            type="checkbox"
+            checked={$prefs.corners === 'rounded'}
+            onchange={(e) => setCornerMode((e.currentTarget as HTMLInputElement).checked ? 'rounded' : 'square')}
+          />
+        </label>
         <label class="toggle">
           <span>
             <strong>Transparência inteligente</strong>

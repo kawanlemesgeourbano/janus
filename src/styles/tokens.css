@@ -1,9 +1,9 @@
 /* Layer 1: Design tokens — typography, surfaces, accents, opacity, and corner geometry. */
 :root {
   /* Semantic typography slots (overridable by optional Fontes plugin) */
-  --font-title: 'Segoe UI', system-ui, sans-serif;
-  --font-subtitle: 'Segoe UI', system-ui, sans-serif;
-  --font-body: 'Segoe UI', system-ui, sans-serif;
+  --font-title: 'JetBrains Mono', 'Segoe UI', system-ui, monospace;
+  --font-subtitle: 'JetBrains Mono', 'Segoe UI', system-ui, monospace;
+  --font-body: 'JetBrains Mono', 'Segoe UI', system-ui, monospace;
   font-synthesis: weight style;
 
   /* Surfaces & ink */

@@ -263,11 +263,12 @@ export function setCornerMode(mode: CornerMode) {
   reactMascot('wink', 'toggle');
 }
 
-// Sector selection (persisted for upcoming per-sector customization)
+// Sector selection (persisted for per-sector customization and contextual AI)
 export function setSector(sector: Prefs['sector']) {
-  if (get(prefs).sector === sector) return;
+  if (get(prefs).sector === sector && get(prefs).sectorChosen) return;
   updatePrefs((p) => {
     p.sector = sector;
+    p.sectorChosen = true;
   });
   reactMascot(sector ? 'proud' : 'happy', 'toggle');
 }

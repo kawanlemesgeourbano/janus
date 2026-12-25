@@ -414,8 +414,11 @@ async function boot() {
   await pluginController.init();
   await moduleRegistry.init();
   await fontController.init();
+  if (!get(prefs).sectorChosen) {
+    activeModal.set('sector-onboarding');
+  }
   if (tauriService.isNative) {
-    if (!get(pluginStatus).enabled && get(prefs).hover) {
+    if (!get(pluginStatus).enabled && get(prefs).hover && get(prefs).sectorChosen) {
       await setCompact(true);
     }
     await tauriService.showWindow();

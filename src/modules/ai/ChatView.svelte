@@ -3,8 +3,8 @@
   import Button from '../../components/common/Button.svelte';
   import Loading from '../../components/feedback/Loading.svelte';
   import { projectLabel } from '../../models/project-ui.mjs';
-  import { sendAiMessage } from './ai';
-  import { APP_VERSION } from '../../app/config';
+  import { buildOperationalContext, CHAT_QUICK_PROMPTS, sendAiMessage } from './ai';
+  import { APP_VERSION, SECTORS } from '../../app/config';
   import {
     activeCity,
     activeGuidance,
@@ -21,10 +21,14 @@
   import { Sound } from '../avatar/sound';
 
   let question = $state('');
-  let includeContext = $state(false);
+  let includeContext = $state(true);
   let transcriptEl: HTMLDivElement | undefined = $state();
 
   let messages = $derived($chatHistories[$prefs.city] ?? []);
+  let sectorLabel = $derived(SECTORS.find((s) => s.id === $prefs.sector)?.label ?? '');
+  let hasProjectData = $derived(
+    Boolean($activeCity.items.length || $activeGuidance.parameters.length || $activeCity.documentText?.trim())
+  );
 
   async function scrollBottom() {
     await tick();
@@ -38,24 +42,26 @@
     chatHistories.update((map) => ({ ...map, [$prefs.city]: [] }));
   }
 
-  async function handleSend() {
+  async function handleSend(overrideText?: string) {
     if ($aiBusy) return;
     if (!$connectedAgent) {
       await closeChat();
       openSettings('agent');
       return;
     }
-    const text = question.trim();
+    const text = (overrideText ?? question).trim();
     if (!text) return;
 
     const cityId = $prefs.city;
     const prevList = $chatHistories[cityId] ?? [];
     const reference = includeContext
-      ? {
-          projeto: projectLabel($activeCity.name),
-          divergencias: $activeCity.items,
-          parametros: $activeGuidance
-        }
+      ? buildOperationalContext({
+          city: $activeCity,
+          projectDisplayName: projectLabel($activeCity.name),
+          guidance: $activeGuidance,
+          sector: $prefs.sector,
+          question: text
+        })
       : undefined;
 
     question = '';
@@ -120,22 +126,48 @@
   <div class="chat-intro">
     <div class="speech-bubble">
       <strong>Converse com o Janus</strong>
-      <span>Uma ajuda para o seu projeto.</span>
+      <span>
+        {#if hasProjectData && includeContext}
+          Lendo {projectLabel($activeCity.name)} · {$activeCity.items.length} divergência(s){sectorLabel ? ` · ${sectorLabel}` : ''}
+        {:else if sectorLabel}
+          Assistente contextualizado · Setor: {sectorLabel}
+        {:else}
+          Importe um PDF ou cadastre um projeto para respostas contextualizadas.
+        {/if}
+      </span>
     </div>
   </div>
 
   <div bind:this={transcriptEl} id="chat-transcript" class="chat-transcript" role="log" aria-label="Conversa" aria-live="polite">
     {#if !messages.length}
       <div class="chat-welcome">
-        <h3>Em que posso ajudar?</h3>
-        <p class="small">Faça uma pergunta, peça uma explicação ou converse sobre o projeto.</p>
-        <p class="small">A conversa fica disponível enquanto o Janus estiver aberto.</p>
+        <h3>Em que posso ajudar no serviço?</h3>
+        <p class="small">
+          {#if hasProjectData}
+            Estou lendo as divergências, parâmetros e orientações de <strong>{projectLabel($activeCity.name)}</strong>.
+            Pergunte qual texto usar, compare critérios ou tire dúvidas técnicas.
+          {:else}
+            Cadastre um projeto ou importe o PDF de divergências para que eu responda com base nas regras oficiais do serviço.
+          {/if}
+        </p>
+
+        {#if $connectedAgent}
+          <div class="chat-quick-prompts" aria-label="Sugestões rápidas">
+            {#each CHAT_QUICK_PROMPTS as prompt (prompt)}
+              <button type="button" class="chat-quick-chip" onclick={() => void handleSend(prompt)}>
+                {prompt}
+              </button>
+            {/each}
+          </div>
+        {/if}
       </div>
     {/if}
 
     {#if !$connectedAgent}
       <div style="text-align:center;margin-bottom:12px;">
-        <p class="small" style="margin-bottom:8px;">Conecte um agente IA nas configurações para enviar mensagens.</p>
+        <p class="small" style="margin-bottom:8px;">
+          Conecte sua chave API (Gemini, OpenAI, Claude ou compatível) para ativar o assistente contextualizado.
+        </p>
         <Button
           id="chat-connect"
           variant="secondary"
@@ -159,7 +191,7 @@
     {/each}
 
     {#if $aiBusy}
-      <Loading label="Janus está pensando" />
+      <Loading label="Janus está analisando o projeto" />
     {/if}
   </div>
 
@@ -169,7 +201,7 @@
       id="ai-question"
       rows="2"
       maxlength="10000"
-      placeholder="Escreva sua mensagem…"
+      placeholder="Ex.: Qual divergência aplicar para edificação não averbada?"
       bind:value={question}
       onkeydown={handleKeydown}
     ></textarea>
@@ -189,11 +221,37 @@
 
   <label class="chat-context">
     <input type="checkbox" bind:checked={includeContext} />
-    Incluir divergências e parâmetros do projeto
+    Ler divergências, parâmetros, PDF e setor do projeto ativo
   </label>
 
   <p class="chat-privacy">
-    Ao enviar, sua mensagem, as últimas mensagens da conversa e o conteúdo marcado vão para o provedor de IA conectado.
+    Ao enviar, sua mensagem, as últimas mensagens e o contexto marcado acima são enviados apenas ao provedor de IA configurado.
   </p>
   <span class="small" style="text-align:center;margin:0;">Janus {APP_VERSION}</span>
 </section>
+
+<style>
+  .chat-quick-prompts {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 10px;
+  }
+
+  .chat-quick-chip {
+    text-align: left;
+    padding: 7px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-card);
+    border: 1px solid var(--border-control);
+    color: var(--accent);
+    font-size: 10.5px;
+    line-height: 1.4;
+    transition: background 0.14s ease, border-color 0.14s ease;
+  }
+
+  .chat-quick-chip:hover {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+</style>
