@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {generateKeyPairSync,sign} from 'node:crypto';
-import {RADIAL,COMPACT,PICKER,WORKSPACE,orient,sector,circle,pickerPage,moveSelection} from '../src/radial-model.mjs';
-import {parsePlugin,verifyPlugin} from '../src/plugin-model.mjs';
+import {RADIAL,COMPACT,PICKER,WORKSPACE,orient,sector,circle,pickerPage,moveSelection} from '../src/models/radial-model.mjs';
+import {parsePlugin,verifyPlugin} from '../src/models/plugin-model.mjs';
 const layout=JSON.parse(readFileSync(new URL('../plugins/menu-circular/plugin.json',import.meta.url),'utf8'));
 test('radial window regions stay inside their window at every page size',()=>{
  for(const geometry of [RADIAL,COMPACT,PICKER])for(const [x,y] of circle(geometry)){assert.ok(x>=0&&x<=geometry.width);assert.ok(y>=0&&y<=geometry.height);}

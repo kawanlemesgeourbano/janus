@@ -1,7 +1,7 @@
 // Uses the same validators as the application. No dependencies or signing key required.
 import {readFile} from 'node:fs/promises';
-import {parsePlugin,verifyPlugin} from '../src/plugin-model.mjs';
-import {parseFontPlugin,verifyFontPlugin} from '../src/font-model.mjs';
+import {parsePlugin,verifyPlugin} from '../src/models/plugin-model.mjs';
+import {parseFontPlugin,verifyFontPlugin} from '../src/models/font-model.mjs';
 const path=process.argv[2];
 if(!path||process.argv.length!==3){console.error('Uso: node scripts/validate-plugin.mjs caminho/do/plugin.json');process.exitCode=1;}
 else try{

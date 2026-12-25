@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {findGuidanceNote,projectLabel} from '../src/project-ui.mjs';
+import {findGuidanceNote,projectLabel} from '../src/models/project-ui.mjs';
 test('guidance survives numbering, accents, whitespace and imported heading punctuation',()=>{
  const notes={'area do lote':'Orientação local','impossivel identificacao de pavimento':'Selecionar ID'};
  assert.equal(findGuidanceNote(notes,'1.  ÁREA DO LOTE '),'Orientação local');

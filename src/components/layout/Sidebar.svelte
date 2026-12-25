@@ -1,0 +1,165 @@
+<script lang="ts">
+  import { projectLabel } from '../../models/project-ui.mjs';
+  import { agentLabel } from '../../models/interaction-model.mjs';
+  import Button from '../common/Button.svelte';
+  import {
+    activeModal,
+    activePage,
+    catalog,
+    configureAppShortcuts,
+    connectedAgent,
+    filledParameters,
+    groups,
+    prefs,
+    projectEditorMode,
+    reactMascot,
+    setCornerMode,
+    updatePrefs
+  } from '../../app/state';
+  import { openSettings, resetProjectFilters, showPage } from '../../app/navigation';
+  import { Sound } from '../../modules/avatar/sound';
+
+  function handleCityChange(e: Event) {
+    const id = (e.currentTarget as HTMLSelectElement).value;
+    updatePrefs((p) => {
+      p.city = id;
+    });
+    resetProjectFilters();
+    reactMascot('scanning', 'scan');
+    void configureAppShortcuts();
+  }
+
+  function openProjectModal(edit: boolean) {
+    projectEditorMode.set({ edit });
+    activeModal.set('project-editor');
+    reactMascot('curious', 'open');
+  }
+</script>
+
+<aside class="sidebar" aria-label="Navegação lateral do Janus">
+  <div>
+    <div class="city-row">
+      <label class="field-label" style="margin:0" for="sidebar-city">PROJETO ATIVO</label>
+      <button
+        type="button"
+        class="local"
+        title={$prefs.showHelp
+          ? $connectedAgent
+            ? `${$connectedAgent.provider} · ${$connectedAgent.model}`
+            : 'Configurar agente IA'
+          : undefined}
+        onclick={() => openSettings('agent')}
+      >
+        <i></i>
+        <span>{$connectedAgent ? agentLabel($connectedAgent) : 'Local'}</span>
+      </button>
+    </div>
+
+    <div class="city-select">
+      <div class="project-select-wrap">
+        <select
+          id="sidebar-city"
+          aria-label="Projeto ativo"
+          value={$prefs.city}
+          disabled={!$catalog.length}
+          onchange={handleCityChange}
+        >
+          {#if !$catalog.length}
+            <option value="">Nenhum projeto cadastrado</option>
+          {:else}
+            {#each $catalog as item (item.id)}
+              <option value={item.id}>{projectLabel(item.name)}</option>
+            {/each}
+          {/if}
+        </select>
+        <svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4" /></svg>
+      </div>
+      <Button
+        variant="secondary"
+        style="padding:0;width:32px;flex-shrink:0;"
+        disabled={!$catalog.length}
+        aria-label="Editar projeto ativo"
+        title={$prefs.showHelp ? 'Editar projeto ativo' : undefined}
+        onclick={() => openProjectModal(true)}
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m15 4 5 5M4 20l4-1L20 7a2 2 0 0 0-5-5L3 14l-1 6z" />
+        </svg>
+      </Button>
+      <Button
+        variant="secondary"
+        style="padding:0;width:32px;flex-shrink:0;font-size:18px;"
+        aria-label="Adicionar projeto ou importar PDF"
+        title={$prefs.showHelp ? 'Adicionar projeto ou importar PDF' : undefined}
+        onclick={() => openProjectModal(false)}
+      >
+        +
+      </Button>
+    </div>
+  </div>
+
+  <nav class="sidebar-nav" aria-label="Menus do projeto">
+    {#if $prefs.showDivergences}
+      <button
+        type="button"
+        class="sidebar-nav-btn"
+        class:active={$activePage === 'divergences'}
+        onclick={() => {
+          Sound.play('navigate');
+          showPage('divergences');
+        }}
+      >
+        <span>Divergências</span>
+        <span class="pill-count">{$groups.length}</span>
+      </button>
+    {/if}
+
+    {#if $prefs.showParameters}
+      <button
+        type="button"
+        class="sidebar-nav-btn"
+        class:active={$activePage === 'parameters'}
+        onclick={() => showPage('parameters')}
+      >
+        <span>Parâmetros</span>
+        <span class="pill-count">{$filledParameters.length}</span>
+      </button>
+    {/if}
+
+    <button
+      type="button"
+      class="sidebar-nav-btn"
+      class:active={$activePage === 'plugins'}
+      onclick={() => showPage('plugins')}
+    >
+      <span>Plugins+</span>
+      <span class="pill-count">+</span>
+    </button>
+
+    <button type="button" class="sidebar-nav-btn" onclick={() => openSettings('general')}>
+      <span>Configurações</span>
+    </button>
+  </nav>
+
+  <div class="sidebar-footer-card">
+    <span class="field-label" style="margin:0">CANTOS DA INTERFACE</span>
+    <div class="corner-switch-row" role="group" aria-label="Estilo dos cantos">
+      <button
+        type="button"
+        class:active={$prefs.corners === 'rounded'}
+        aria-pressed={$prefs.corners === 'rounded'}
+        onclick={() => setCornerMode('rounded')}
+      >
+        Arredondados
+      </button>
+      <button
+        type="button"
+        class:active={$prefs.corners === 'square'}
+        aria-pressed={$prefs.corners === 'square'}
+        onclick={() => setCornerMode('square')}
+      >
+        Quadrados
+      </button>
+    </div>
+  </div>
+</aside>

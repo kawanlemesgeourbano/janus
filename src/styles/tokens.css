@@ -1,0 +1,65 @@
+/* Layer 1: Design tokens — typography, surfaces, accents, opacity, and corner geometry. */
+:root {
+  /* Semantic typography slots (overridable by optional Fontes plugin) */
+  --font-title: 'Segoe UI', system-ui, sans-serif;
+  --font-subtitle: 'Segoe UI', system-ui, sans-serif;
+  --font-body: 'Segoe UI', system-ui, sans-serif;
+  font-synthesis: weight style;
+
+  /* Surfaces & ink */
+  --paper-rgb: 238, 237, 228;
+  --surface-shell: rgba(var(--paper-rgb), var(--opacity));
+  --surface-card: #f6f5ee;
+  --surface-card-strong: #f9f8f1;
+  --surface-header: #e8e7de;
+  --surface-muted: #e5e7e1;
+  --surface-control: #e2e8e9;
+  --surface-control-hover: #d3e1e7;
+  --surface-input: #f8f7f1;
+
+  --border-subtle: #d6d5cc;
+  --border-card: #d2d7d2;
+  --border-control: #b8cbd2;
+  --border-accent: #688da5;
+
+  --ink-primary: #2e3d49;
+  --ink-secondary: #4e6370;
+  --ink-muted: #727f82;
+  --ink-subtle: #889390;
+
+  --accent: #3c627c;
+  --accent-hover: #30536b;
+  --accent-soft: #dce7ec;
+  --accent-ink: #ffffff;
+  --danger: #a45337;
+  --danger-bg: #f4e7de;
+  --success: #3c6e59;
+
+  /* Dynamic opacity controls */
+  --opacity: 0.96;
+  --content-opacity: 1;
+
+  /* Corner geometry tokens — default rounded mode */
+  --radius-shell: 22px;
+  --radius-modal: 18px;
+  --radius-lg: 13px;
+  --radius-md: 10px;
+  --radius-sm: 7px;
+  --radius-xs: 5px;
+  --radius-pill: 999px;
+
+  /* Layout sizing */
+  --header-height: 82px;
+  --sidebar-width: 248px;
+}
+
+/* Crisp square corners mode (toggleable in Settings & quick controls) */
+[data-corners='square'] {
+  --radius-shell: 2px;
+  --radius-modal: 2px;
+  --radius-lg: 2px;
+  --radius-md: 2px;
+  --radius-sm: 1px;
+  --radius-xs: 0px;
+  --radius-pill: 2px;
+}

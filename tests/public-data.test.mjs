@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {fillTemplate,filterCatalog} from '../src/model.mjs';
-import {mergeProjects} from '../src/project-ui.mjs';
+import {fillTemplate,filterCatalog} from '../src/models/model.mjs';
+import {mergeProjects} from '../src/models/project-ui.mjs';
 test('public distribution contains no built-in projects or criteria',()=>{
- const catalog=JSON.parse(readFileSync(new URL('../src/catalog.json',import.meta.url),'utf8'));
+ const catalog=JSON.parse(readFileSync(new URL('../src/models/catalog.json',import.meta.url),'utf8'));
  assert.deepEqual(catalog,[]);assert.deepEqual(mergeProjects(catalog,[]),[]);
  const local={id:'synthetic',name:'Projeto de teste',source:'Fixture fictícia',items:[]};
  assert.deepEqual(mergeProjects(catalog,[local]),[local]);assert.deepEqual(catalog,[]);

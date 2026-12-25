@@ -1,0 +1,288 @@
+/* Layer 1: Base reset, typography slot binding, scrollbars, and accessible defaults. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: transparent;
+  color: var(--ink-primary);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+body,
+button,
+input,
+select,
+textarea,
+kbd,
+pre,
+code,
+p,
+span,
+small,
+strong,
+label {
+  font-family: var(--font-body) !important;
+}
+
+h1,
+h2,
+.intro h2,
+.brand,
+h1 *,
+h2 * {
+  font-family: var(--font-title) !important;
+}
+
+h3,
+h4,
+.field-label,
+.eyebrow,
+.tabs button,
+.settings-nav button,
+.city-row label,
+.group-title,
+.radial-label,
+.radial-petal-copy strong,
+h3 *,
+h4 * {
+  font-family: var(--font-subtitle) !important;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button,
+select,
+input[type='checkbox'],
+input[type='range'] {
+  cursor: pointer;
+}
+
+button {
+  border: 0;
+  background: none;
+  color: inherit;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button:disabled,
+input:disabled,
+select:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.no-help [data-help] {
+  display: none !important;
+}
+
+/* Form controls */
+input:not([type='checkbox']):not([type='range']):not([type='file']),
+select,
+textarea {
+  width: 100%;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-input);
+  color: var(--ink-primary);
+  padding: 9px 11px;
+  font-size: 12px;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+input:not([type='checkbox']):not([type='range']):focus,
+select:focus,
+textarea:focus {
+  border-color: var(--border-accent);
+  box-shadow: 0 0 0 2px rgba(104, 141, 165, 0.18);
+  outline: none;
+}
+
+textarea {
+  resize: vertical;
+  line-height: 1.6;
+}
+
+input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent);
+  margin: 10px 0;
+}
+
+input[type='file'] {
+  font-size: 11px;
+}
+
+.field-label,
+.eyebrow {
+  display: block;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+}
+
+.field-label {
+  margin: 13px 0 6px;
+}
+
+.small {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  line-height: 1.6;
+  margin: 6px 0 0;
+}
+
+.error {
+  color: var(--danger);
+  font-size: 11px;
+  min-height: 12px;
+  margin: 6px 0 0;
+}
+
+.error:empty {
+  display: none;
+}
+
+/* Switch toggle inside setting cards */
+.toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 11px 0;
+  gap: 12px;
+  border-bottom: 1px solid #e3e6de;
+}
+
+.toggle:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.toggle strong {
+  display: block;
+  font-weight: 600;
+  font-size: 11.5px;
+  color: var(--ink-primary);
+}
+
+.toggle small {
+  display: block;
+  font-size: 10px;
+  color: var(--ink-muted);
+  line-height: 1.55;
+  margin-top: 2px;
+}
+
+.toggle input[type='checkbox'] {
+  appearance: none;
+  width: 31px;
+  height: 18px;
+  flex-shrink: 0;
+  border-radius: var(--radius-pill);
+  background: #c7d0cb;
+  position: relative;
+  transition: background 0.18s ease;
+}
+
+.toggle input[type='checkbox']::before {
+  content: '';
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-pill);
+  top: 3px;
+  left: 3px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(32, 58, 70, 0.22);
+  transition: transform 0.18s ease;
+}
+
+.toggle input[type='checkbox']:checked {
+  background: var(--accent);
+}
+
+.toggle input[type='checkbox']:checked::before {
+  transform: translateX(13px);
+}
+
+/* Scrollbars */
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #a5b4b8;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: var(--radius-pill);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: #718d99;
+}
+
+*::-webkit-scrollbar-button {
+  display: none;
+}
+
+.list,
+.content-page,
+.settings-body,
+.chat-transcript,
+.picker-options,
+.modal-body,
+pre {
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--ink-secondary);
+  max-height: 280px;
+  overflow-y: auto;
+  background: #e6e7df;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+}
+
+/* Browser backdrop when running outside transparent Tauri desktop window */
+@media (min-width: 600px) {
+  body.web-mode {
+    background: #d8d9d1;
+  }
+}

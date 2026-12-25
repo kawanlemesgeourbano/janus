@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {shortMessage,welcomeText,pickerAction,agentLabel} from '../src/interaction-model.mjs';
-import {greeting} from '../src/import-model.mjs';
+import {shortMessage,welcomeText,pickerAction,agentLabel} from '../src/models/interaction-model.mjs';
+import {greeting} from '../src/models/import-model.mjs';
 test('release greetings always fit ten words, including cached AI phrases and all local hours',()=>{
  for(let h=0;h<24;h++)assert.ok(shortMessage(greeting('Ana Maria Silva',h).message).split(/\s+/).length<=10);
  const long='Que esta manhã traga boas ideias e um trabalho leve com muita tranquilidade para você.';

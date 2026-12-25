@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {FONT_ROLES,parseFontPlugin,verifyFontPlugin,validateFontFile,encodeFont,decodeFont} from '../src/font-model.mjs';
+import {FONT_ROLES,parseFontPlugin,verifyFontPlugin,validateFontFile,encodeFont,decodeFont} from '../src/models/font-model.mjs';
 const descriptor=JSON.parse(readFileSync(new URL('../plugins/fontes/plugin.json',import.meta.url)));
 const envelope=JSON.parse(readFileSync(new URL('../plugins/fontes/fontes.janus-plugin.json',import.meta.url)));
 const key=readFileSync(new URL('../src-tauri/updater-public-key.hex',import.meta.url),'utf8');

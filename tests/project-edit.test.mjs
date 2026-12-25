@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mergeProjects,validProject,parameterLabel} from '../src/project-ui.mjs';
+import {mergeProjects,validProject,parameterLabel} from '../src/models/project-ui.mjs';
 const built={id:'projeto-teste',name:'Projeto de teste',source:'Original',items:[{key:'a',category:'Área',text:'Texto original'}]};
 test('an edited built-in project replaces the original by identity and survives JSON persistence',()=>{
  const edit={...built,name:'Meu projeto',items:[{key:'a',category:'Área',text:'Texto editado'}],guidance:{parameters:[{title:'Novo',text:'5 m²'}],notes:{area:'Selecionar ID'}}};

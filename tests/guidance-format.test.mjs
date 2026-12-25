@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {guidanceTokens} from '../src/guidance-format.mjs';
+import {guidanceTokens} from '../src/models/guidance-format.mjs';
 test('criteria preserve numeric values, units, punctuation and zero padding',()=>{
  const text='QD 001: área de 1.250,50 m²; limite 10% e 5 m2. Unidade m².';
  const tokens=guidanceTokens(text);

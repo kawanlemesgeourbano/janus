@@ -1,2 +1,18 @@
 import { defineConfig } from 'vite';
-export default defineConfig({base:'./',server:{port:1421,strictPort:true},build:{target:'chrome110'}});
+import { svelte } from '@sveltejs/vite-plugin-svelte';
+
+export default defineConfig({
+  base: './',
+  plugins: [svelte()],
+  server: { port: 1421, strictPort: true },
+  build: {
+    target: 'chrome110',
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          pdf: ['pdfjs-dist']
+        }
+      }
+    }
+  }
+});

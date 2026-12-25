@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {welcomeKey,welcomeText,firstNames,dragSurface} from '../src/interaction-model.mjs';
+import {welcomeKey,welcomeText,firstNames,dragSurface} from '../src/models/interaction-model.mjs';
 test('automatic welcome is scoped by provider, model, first names and local hour',()=>{
  const c={provider:'compatible',baseUrl:'https://example.com/v1',model:'test'};const date=new Date(2026,9,18,7,10);
  assert.equal(firstNames('  Ana  Maria Silva '),'Ana Maria');assert.equal(welcomeKey(c,'Ana Maria Silva',date),welcomeKey(c,'Ana Maria Souza',new Date(2026,9,18,7,59)));assert.notEqual(welcomeKey(c,'Ana Maria',date),welcomeKey(c,'Ana Maria',new Date(2026,9,18,8,0)));assert.notEqual(welcomeKey(c,'Ana Maria',date),welcomeKey({...c,model:'other'},'Ana Maria',date));

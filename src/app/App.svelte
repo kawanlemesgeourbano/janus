@@ -1,0 +1,154 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import Header from '../components/layout/Header.svelte';
+  import Sidebar from '../components/layout/Sidebar.svelte';
+  import Workspace from '../components/layout/Workspace.svelte';
+  import Notifications from '../components/feedback/Notifications.svelte';
+  import ChatView from '../modules/ai/ChatView.svelte';
+  import SettingsModal from '../modules/dialogs/SettingsModal.svelte';
+  import ProjectEditorModal from '../modules/dialogs/ProjectEditorModal.svelte';
+  import CategoryPickerModal from '../modules/dialogs/CategoryPickerModal.svelte';
+  import ShortcutEditorModal from '../modules/dialogs/ShortcutEditorModal.svelte';
+  import InfoModals from '../modules/dialogs/InfoModals.svelte';
+  import type { FontRole } from '../modules/fonts/fonts';
+  import { Sound } from '../modules/avatar/sound';
+  import {
+    activeModal,
+    activePage,
+    chatOpen,
+    compact,
+    maximized,
+    pickerState,
+    prefs,
+    radialRoute,
+    radialShown
+  } from './state';
+  import { bindNavigationRoot, isRadialFolding, setCompact } from './navigation';
+  import { tauriService } from '../services/tauri';
+
+  let {
+    onPluginOperate,
+    onPluginImport,
+    onFontOperate,
+    onSelectFont,
+    onRestoreFont,
+    onCheckUpdate,
+    onToggleAutoUpdate,
+    onApplyUpdate
+  }: {
+    onPluginOperate: (action: 'install' | 'toggle' | 'remove', enabled?: boolean) => void;
+    onPluginImport: (file: File) => void;
+    onFontOperate: (action: 'install' | 'toggle' | 'remove') => void;
+    onSelectFont: (role: FontRole, file: File) => void;
+    onRestoreFont: (role: FontRole) => void;
+    onCheckUpdate: () => void;
+    onToggleAutoUpdate: (enabled: boolean) => void;
+    onApplyUpdate: () => void;
+  } = $props();
+
+  let rootEl: HTMLDivElement | undefined = $state();
+  let foldTimer = 0;
+
+  onMount(() => {
+    if (rootEl) bindNavigationRoot(rootEl);
+    if (!tauriService.isNative) document.body.classList.add('web-mode');
+    return () => {
+      bindNavigationRoot(null);
+      window.clearTimeout(foldTimer);
+    };
+  });
+
+  // Reactive visual token sync
+  $effect(() => {
+    document.documentElement.style.setProperty('--opacity', String($prefs.opacity / 100));
+    document.documentElement.style.setProperty('--content-opacity', String($prefs.divergenceOpacity / 100));
+    document.documentElement.dataset.corners = $prefs.corners;
+    document.body.classList.toggle('no-help', !$prefs.showHelp);
+    Sound.enabled = $prefs.sound;
+  });
+
+  function handleMouseEnter() {
+    window.clearTimeout(foldTimer);
+    if (($compact || isRadialFolding()) && ($radialShown || $prefs.hover)) {
+      void setCompact(false);
+    }
+  }
+
+  function handleMouseLeave() {
+    if (
+      tauriService.isNative &&
+      ($radialShown || $prefs.hover) &&
+      (!$radialShown || $radialRoute === 'home') &&
+      !$compact &&
+      !$chatOpen &&
+      !$pickerState.active &&
+      !$activeModal &&
+      !$maximized
+    ) {
+      foldTimer = window.setTimeout(() => void setCompact(true), 180);
+    }
+  }
+</script>
+
+<!-- White-key SVG filter for GI logo transparency -->
+<svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none;">
+  <defs>
+    <filter id="janus-white-key" color-interpolation-filters="sRGB">
+      <feColorMatrix type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 -4 -4 -4 0 11.6" />
+      <feComposite in2="SourceAlpha" operator="in" />
+    </filter>
+  </defs>
+</svg>
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+  bind:this={rootEl}
+  class="app-root"
+  class:compact={$compact}
+  class:chatting={$chatOpen}
+  class:smart-transparency={$prefs.smartTransparency}
+  class:no-help={!$prefs.showHelp}
+  class:radial-mode={$radialShown}
+  class:picking={$pickerState.active}
+  class:plugins-open={$activePage === 'plugins'}
+  class:web-compact={!tauriService.isNative && !$maximized && !$radialShown}
+  data-corners={$prefs.corners}
+  data-radial-page={$radialShown ? $radialRoute : undefined}
+  onmouseenter={handleMouseEnter}
+  onmouseleave={handleMouseLeave}
+>
+  <main class="shell">
+    <Header />
+
+    {#if $chatOpen}
+      <ChatView />
+    {:else}
+      <div class="shell-body">
+        <Sidebar />
+        <Workspace {onPluginOperate} {onPluginImport} {onFontOperate} />
+      </div>
+    {/if}
+
+    <Notifications />
+  </main>
+
+  <SettingsModal
+    {onCheckUpdate}
+    {onToggleAutoUpdate}
+    {onApplyUpdate}
+    {onSelectFont}
+    {onRestoreFont}
+  />
+  <ProjectEditorModal />
+  <CategoryPickerModal />
+  <ShortcutEditorModal />
+  <InfoModals />
+</div>
+
+<style>
+  /* In browser preview, allow toggling between compact panel and full responsive viewport */
+  .app-root.web-compact {
+    max-width: 100%;
+    margin: 0 auto;
+  }
+</style>

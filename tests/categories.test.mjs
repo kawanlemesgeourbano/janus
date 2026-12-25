@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {categoryGroups,categoryShortcut,canonicalShortcut} from '../src/categories.mjs';
+import {categoryGroups,categoryShortcut,canonicalShortcut} from '../src/models/categories.mjs';
 test('shortcuts select categories, ten uses zero, eleven has none',()=>{
  const items=[{category:'Área',text:'A'},{category:'Área',text:'B'},{category:'Foto',text:'C'}];
  const groups=categoryGroups(items);

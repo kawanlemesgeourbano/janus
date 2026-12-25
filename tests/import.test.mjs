@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {greeting,defaultShortcut,shortcutFromEvent,parseDivergencePages} from '../src/import-model.mjs';
+import {greeting,defaultShortcut,shortcutFromEvent,parseDivergencePages} from '../src/models/import-model.mjs';
 test('Windows display name uses two names and hourly messages',()=>{
  assert.equal(greeting('  Ana   Maria Silva ',7).title,'Bom dia, Ana Maria!');
  assert.match(greeting('',7).message,/cedo/);
