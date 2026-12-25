@@ -20,7 +20,7 @@ pub(crate) fn normal_file(path:&Path)->Result<(),String>{
         if meta.file_type().is_symlink(){return Err("Links não são permitidos na atualização".into());}
     }Ok(())
 }
-fn cache(root:&Path)->Result<PathBuf,String>{let path=root.join(".janus-update");normal_file(&path)?;fs::create_dir_all(&path).map_err(|_|"Não foi possível gravar a atualização nesta pasta")?;Ok(path)}
+fn cache(root:&Path)->Result<PathBuf,String>{let path=root.join(".janus-update");normal_file(&path)?;fs::create_dir_all(&path).map_err(|_|"Não foi possível gravar a atualização nesta pasta")?;crate::storage::hide_path(&path);Ok(path)}
 pub(crate) fn atomic(path:&Path,bytes:&[u8])->Result<(),String>{normal_file(path)?;let tmp=path.with_file_name(format!(".{}.janus-new",path.file_name().ok_or("Arquivo inválido")?.to_string_lossy()));normal_file(&tmp)?;let mut file=fs::File::create(&tmp).map_err(|e|e.to_string())?;file.write_all(bytes).and_then(|_|file.sync_all()).map_err(|e|e.to_string())?;drop(file);fs::rename(tmp,path).map_err(|e|e.to_string())}
 fn read_status(dir:&Path)->Status{let mut value:Status=fs::read(dir.join("state.json")).ok().and_then(|b|serde_json::from_slice(&b).ok()).unwrap_or_default();value.current=CURRENT.into();value}
 fn write_status(dir:&Path,status:&Status)->Result<(),String>{atomic(&dir.join("state.json"),&serde_json::to_vec(status).map_err(|e|e.to_string())?)}
@@ -138,7 +138,7 @@ fn install_verified(root:&Path,dir:&Path,entry:&str,version:&str,files:Vec<(Stri
     let existing=backup_files(root,dir,entry)?;
     let mut r=Receipt{phase:"applying".into(),version:version.into(),entry:entry.into(),nonce:format!("{}-{}",now(),std::process::id()),existing};
     write_receipt(dir,&r)?;
-    let result=(||{for (name,content) in files{let target=if name=="Janus.exe"{entry}else{&name};atomic(&root.join(target),&content)?;}Ok::<(),String>(())})();
+    let result=(||{for (name,content) in files{let target=if name=="Janus.exe"{entry}else{&name};let dest=root.join(target);atomic(&dest,&content)?;if name!="Janus.exe"{crate::storage::hide_path(&dest);}}Ok::<(),String>(())})();
     if let Err(error)=result{restore(root,dir,&r)?;return Err(error);}
     r.phase="applied".into();write_receipt(dir,&r)?;
     let mut status=read_status(dir);status.ready=false;status.message="Atualização instalada. Abra o Janus normalmente.".into();write_status(dir,&status)

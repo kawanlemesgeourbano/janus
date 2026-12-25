@@ -1,4 +1,5 @@
 import publicKey from '../../../src-tauri/updater-public-key.hex?raw';
+import bundledRadialSigned from '../../../plugins/menu-circular/menu-circular.janus-plugin.json?raw';
 import { PLUGIN_URL, verifyPlugin, parsePlugin } from '../../models/plugin-model.mjs';
 import { tauriService } from '../../services/tauri';
 
@@ -81,9 +82,14 @@ export function createPluginController(
               : await tauriService.pluginRemove<Omit<PluginStatus, 'busy'>>();
       } else {
         if (action === 'install') {
-          const response = await fetch(PLUGIN_URL, { cache: 'no-store' });
-          if (!response.ok) throw Error('Não foi possível baixar o plugin do GitHub.');
-          const text = await response.text();
+          let text = '';
+          try {
+            const response = await fetch(PLUGIN_URL, { cache: 'no-store' });
+            if (response.ok) text = await response.text();
+          } catch {
+            /* Fall back to signed package bundled in repository when offline */
+          }
+          if (!text) text = bundledRadialSigned;
           if (text.length > 40000) throw Error('Pacote muito grande.');
           await verifyPlugin(JSON.parse(text), publicKey);
           localStorage.setItem(packageKey, text);
@@ -104,13 +110,12 @@ export function createPluginController(
     emit();
   }
 
-  async function importFile(file: File): Promise<boolean> {
+  async function importRadialContent(content: string): Promise<boolean> {
     if (state.busy) return false;
     state = { ...state, busy: true };
     emit();
     try {
-      if (file.size > 40000) throw Error('O plugin deve ter até 40 KB.');
-      const content = await file.text();
+      if (content.length > 40000) throw Error('O plugin deve ter até 40 KB.');
       let next: Omit<PluginStatus, 'busy'>;
       if (tauriService.isNative) {
         next = await tauriService.pluginImport<Omit<PluginStatus, 'busy'>>(content);
@@ -132,5 +137,5 @@ export function createPluginController(
     }
   }
 
-  return { init, operate, importFile };
+  return { init, operate, importRadialContent };
 }

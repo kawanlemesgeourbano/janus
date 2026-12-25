@@ -4,9 +4,7 @@
 
 <div
   id="toast"
-  class="j-toast"
-  class:visible={$toastState.visible}
-  class:bad={$toastState.error}
+  class={['j-toast', $toastState.visible && 'visible', $toastState.error && 'bad']}
   role="status"
   aria-live="polite"
 >

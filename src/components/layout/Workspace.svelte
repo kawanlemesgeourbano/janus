@@ -6,9 +6,10 @@
   import { agentLabel } from '../../models/interaction-model.mjs';
   import Button from '../common/Button.svelte';
   import PluginsView from '../../modules/plugins/PluginsView.svelte';
+  import { activePluginPanels } from '../../modules/plugins/registry';
   import { Sound } from '../../modules/avatar/sound';
   import { tauriService } from '../../services/tauri';
-  import { APP_VERSION, type Item } from '../../app/config';
+  import { APP_VERSION, SECTORS, type Item, type SectorId } from '../../app/config';
   import {
     activeCity,
     activeModal,
@@ -22,6 +23,7 @@
     collapsedGroups,
     configureAppShortcuts,
     connectedAgent,
+    copyOrPasteText,
     currentGreeting,
     filledParameters,
     getCategoryNote,
@@ -39,6 +41,7 @@
     searchOverride,
     setAllGroupsCollapsed,
     setMascotActivity,
+    setSector,
     shortcutEditorTarget,
     toggleGroupCollapsed,
     updatePrefs
@@ -54,11 +57,15 @@
   let {
     onPluginOperate,
     onPluginImport,
-    onFontOperate
+    onFontOperate,
+    onModuleToggle,
+    onModuleRemove
   }: {
     onPluginOperate: (action: 'install' | 'toggle' | 'remove', enabled?: boolean) => void;
     onPluginImport: (file: File) => void;
     onFontOperate: (action: 'install' | 'toggle' | 'remove') => void;
+    onModuleToggle: (id: string, enabled: boolean) => void;
+    onModuleRemove: (id: string) => void;
   } = $props();
 
   let allCollapsed = $derived(
@@ -66,8 +73,18 @@
       $groupedVisibleDivergences.every((g) => Boolean($collapsedGroups[g.id]))
   );
 
+  let activeModulePanel = $derived(
+    $activePage.startsWith('module:')
+      ? $activePluginPanels.find((p) => `module:${p.id}` === $activePage) ?? null
+      : null
+  );
+
   let noActiveMenu = $derived(
-    !$searchOverride && $activePage !== 'plugins' && !$prefs.showDivergences && !$prefs.showParameters
+    !$searchOverride &&
+      $activePage !== 'plugins' &&
+      !activeModulePanel &&
+      !$prefs.showDivergences &&
+      !$prefs.showParameters
   );
 
   function handleCityChange(e: Event) {
@@ -78,6 +95,10 @@
     resetProjectFilters();
     reactMascot('scanning', 'scan');
     void configureAppShortcuts();
+  }
+
+  function handleSectorChange(e: Event) {
+    setSector((e.currentTarget as HTMLSelectElement).value as SectorId);
   }
 
   function handleSearchInput(e: Event) {
@@ -126,6 +147,10 @@
     activeModal.set('document-guide');
     reactMascot('idea', 'idea');
   }
+
+  function itemPosition(items: Item[], key: string): number {
+    return items.findIndex((i) => i.key === key) + 1;
+  }
 </script>
 
 <section class="workspace">
@@ -135,7 +160,7 @@
     </button>
   {/if}
 
-  <!-- Narrow/Medium project selector & tabs (hidden on wide desktop where Sidebar hosts them) -->
+  <!-- Narrow/Medium project selector, sector selector & tabs (Sidebar hosts these on wide viewports) -->
   {#if $activePage !== 'plugins'}
     <div class="mobile-only-controls">
       <div class="city-row">
@@ -199,6 +224,24 @@
           +
         </Button>
       </div>
+
+      <div class="sector-row" style="margin-top:8px;">
+        <label class="field-label" style="margin:0 0 4px;" for="workspace-sector">SETOR</label>
+        <div class="project-select-wrap">
+          <select
+            id="workspace-sector"
+            aria-label="Setor de atuação"
+            value={$prefs.sector}
+            onchange={handleSectorChange}
+          >
+            <option value="">Selecionar setor…</option>
+            {#each SECTORS as sector (sector.id)}
+              <option value={sector.id}>{sector.label}</option>
+            {/each}
+          </select>
+          <svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4" /></svg>
+        </div>
+      </div>
     </div>
 
     <div class="intro">
@@ -220,7 +263,7 @@
         <button
           id="all"
           type="button"
-          class:active={$activePage === 'divergences'}
+          class={[$activePage === 'divergences' && 'active']}
           onclick={() => {
             Sound.play('navigate');
             showPage('divergences');
@@ -233,12 +276,21 @@
         <button
           id="parameters-tab"
           type="button"
-          class:active={$activePage === 'parameters'}
+          class={[$activePage === 'parameters' && 'active']}
           onclick={() => showPage('parameters')}
         >
           Parâmetros <span id="parameters-count">{$filledParameters.length}</span>
         </button>
       {/if}
+      {#each $activePluginPanels as panel (panel.id)}
+        <button
+          type="button"
+          class={[$activePage === `module:${panel.id}` && 'active']}
+          onclick={() => showPage(`module:${panel.id}`)}
+        >
+          {panel.tabLabel} <span>{panel.items.length}</span>
+        </button>
+      {/each}
       <div class="project-tools">
         <button
           id="plugins-tab"
@@ -367,18 +419,15 @@
           </p>
         {:else}
           {#each $groupedVisibleDivergences as g (g.id)}
-            {@const isExpanded = !$collapsedGroups[g.id]}
-            {@const issue = $keyIssues[g.id]}
             <section
-              class="divergence-group"
-              class:expanded={isExpanded}
+              class={['divergence-group', !$collapsedGroups[g.id] && 'expanded']}
               aria-label={`${g.number}. ${g.name}`}
             >
               <div class="group-heading">
                 <button
                   type="button"
                   class="group-toggle"
-                  aria-expanded={isExpanded}
+                  aria-expanded={!$collapsedGroups[g.id]}
                   onclick={() => toggleGroupCollapsed(g.id)}
                 >
                   <svg class="group-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -390,10 +439,9 @@
 
                 <button
                   type="button"
-                  class="shortcut-chip"
-                  class:unavailable={Boolean(issue) || !$prefs.shortcuts}
+                  class={['shortcut-chip', (Boolean($keyIssues[g.id]) || !$prefs.shortcuts) && 'unavailable']}
                   aria-label={`Atalho da categoria ${g.name}`}
-                  title={$prefs.showHelp ? issue || 'Alterar atalho desta categoria' : undefined}
+                  title={$prefs.showHelp ? $keyIssues[g.id] || 'Alterar atalho desta categoria' : undefined}
                   onclick={() => openShortcutEditor(g.items[0])}
                 >
                   {shortcutText(getGroupShortcut(g.name))}
@@ -412,17 +460,16 @@
                 </button>
               </div>
 
-              {#if isExpanded}
+              {#if !$collapsedGroups[g.id]}
                 <div class="group-items animate-fade-up">
                   {#each g.visibleItems as item (item.key)}
-                    {@const itemNum = g.items.findIndex((i) => i.key === item.key) + 1}
                     <button
                       type="button"
                       class="sub-divergence"
                       aria-label={`${$prefs.copyMode === 'paste' ? 'Colar' : 'Copiar'}: ${directText(item.text)}`}
                       onclick={() => void chooseDivergenceItem(item)}
                     >
-                      <span class="sub-number">{g.number}.{itemNum}</span>
+                      <span class="sub-number">{g.number}.{itemPosition(g.items, item.key)}</span>
                       <span class="divergence-text">{directText(item.text)}</span>
                       <span class="paste-label">{$prefs.copyMode === 'paste' ? 'Colar' : 'Copiar'}</span>
                     </button>
@@ -471,9 +518,33 @@
     </section>
   {/if}
 
+  <!-- Page: Custom Modular Plugin Panel -->
+  {#if activeModulePanel}
+    <section class="content-page" aria-label={activeModulePanel.name}>
+      <div class="parameters-list">
+        <p class="small" style="margin:0 0 6px;">{activeModulePanel.description}</p>
+        {#each activeModulePanel.items as item, idx (idx)}
+          <div class="divergence-group expanded">
+            <div class="group-heading" style="grid-template-columns:minmax(0,1fr) auto;">
+              <h3 style="padding:2px 4px;">{item.title}</h3>
+              {#if item.action !== 'note'}
+                <Button variant="chip" onclick={() => void copyOrPasteText(item.text)}>
+                  {$prefs.copyMode === 'paste' ? 'Colar' : 'Copiar'}
+                </Button>
+              {/if}
+            </div>
+            <div class="guidance-text" style="padding:10px 12px;">
+              <p class="guidance-line" style="margin:0;padding:0;border:0;">{item.text}</p>
+            </div>
+          </div>
+        {/each}
+      </div>
+    </section>
+  {/if}
+
   <!-- Page: Plugins+ -->
   {#if $activePage === 'plugins'}
-    <PluginsView {onPluginOperate} {onPluginImport} {onFontOperate} />
+    <PluginsView {onPluginOperate} {onPluginImport} {onFontOperate} {onModuleToggle} {onModuleRemove} />
   {/if}
 
   <!-- Fallback: No Active Menu -->

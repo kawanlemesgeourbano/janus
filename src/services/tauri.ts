@@ -136,6 +136,12 @@ export const tauriService = {
   pluginToggle: <T>(enabled: boolean) => invoke<T>('plugin_toggle', { enabled }),
   pluginRemove: <T>() => invoke<T>('plugin_remove'),
   pluginImport: <T>(content: string) => invoke<T>('plugin_import', { content }),
+  pluginModulesList: <T>() => invoke<T>('plugin_modules_list'),
+  pluginModuleSave: <T>(id: string, enabled: boolean, manifest: unknown) =>
+    invoke<T>('plugin_module_save', { id, enabled, manifest }),
+  pluginModuleToggle: <T>(id: string, enabled: boolean) =>
+    invoke<T>('plugin_module_toggle', { id, enabled }),
+  pluginModuleRemove: <T>(id: string) => invoke<T>('plugin_module_remove', { id }),
 
   // Font plugin commands
   fontPluginStatus: () => invoke<FontPluginStatus>('font_plugin_status'),

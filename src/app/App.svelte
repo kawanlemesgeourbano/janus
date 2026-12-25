@@ -5,12 +5,14 @@
   import Workspace from '../components/layout/Workspace.svelte';
   import Notifications from '../components/feedback/Notifications.svelte';
   import ChatView from '../modules/ai/ChatView.svelte';
+  import RadialMenu from '../modules/radial/RadialMenu.svelte';
   import SettingsModal from '../modules/dialogs/SettingsModal.svelte';
   import ProjectEditorModal from '../modules/dialogs/ProjectEditorModal.svelte';
   import CategoryPickerModal from '../modules/dialogs/CategoryPickerModal.svelte';
   import ShortcutEditorModal from '../modules/dialogs/ShortcutEditorModal.svelte';
   import InfoModals from '../modules/dialogs/InfoModals.svelte';
   import type { FontRole } from '../modules/fonts/fonts';
+  import { applyActiveThemeModules, installedModules } from '../modules/plugins/registry';
   import { Sound } from '../modules/avatar/sound';
   import {
     activeModal,
@@ -23,7 +25,7 @@
     radialRoute,
     radialShown
   } from './state';
-  import { bindNavigationRoot, isRadialFolding, setCompact } from './navigation';
+  import { bindNavigationRoot, setCompact } from './navigation';
   import { tauriService } from '../services/tauri';
 
   let {
@@ -32,6 +34,8 @@
     onFontOperate,
     onSelectFont,
     onRestoreFont,
+    onModuleToggle,
+    onModuleRemove,
     onCheckUpdate,
     onToggleAutoUpdate,
     onApplyUpdate
@@ -41,6 +45,8 @@
     onFontOperate: (action: 'install' | 'toggle' | 'remove') => void;
     onSelectFont: (role: FontRole, file: File) => void;
     onRestoreFont: (role: FontRole) => void;
+    onModuleToggle: (id: string, enabled: boolean) => void;
+    onModuleRemove: (id: string) => void;
     onCheckUpdate: () => void;
     onToggleAutoUpdate: (enabled: boolean) => void;
     onApplyUpdate: () => void;
@@ -58,18 +64,19 @@
     };
   });
 
-  // Reactive visual token sync
+  // Reactive visual token + modular theme sync
   $effect(() => {
     document.documentElement.style.setProperty('--opacity', String($prefs.opacity / 100));
     document.documentElement.style.setProperty('--content-opacity', String($prefs.divergenceOpacity / 100));
     document.documentElement.dataset.corners = $prefs.corners;
     document.body.classList.toggle('no-help', !$prefs.showHelp);
     Sound.enabled = $prefs.sound;
+    applyActiveThemeModules($installedModules, $prefs.sector);
   });
 
   function handleMouseEnter() {
     window.clearTimeout(foldTimer);
-    if (($compact || isRadialFolding()) && ($radialShown || $prefs.hover)) {
+    if (tauriService.isNative && $compact && ($radialShown || $prefs.hover)) {
       void setCompact(false);
     }
   }
@@ -103,15 +110,17 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   bind:this={rootEl}
-  class="app-root"
-  class:compact={$compact}
-  class:chatting={$chatOpen}
-  class:smart-transparency={$prefs.smartTransparency}
-  class:no-help={!$prefs.showHelp}
-  class:radial-mode={$radialShown}
-  class:picking={$pickerState.active}
-  class:plugins-open={$activePage === 'plugins'}
-  class:web-compact={!tauriService.isNative && !$maximized && !$radialShown}
+  class={[
+    'app-root',
+    $compact && 'compact',
+    $chatOpen && 'chatting',
+    $prefs.smartTransparency && 'smart-transparency',
+    !$prefs.showHelp && 'no-help',
+    $radialShown && 'radial-mode',
+    $pickerState.active && 'picking',
+    $activePage === 'plugins' && 'plugins-open',
+    !tauriService.isNative && !$maximized && !$radialShown && 'web-compact'
+  ]}
   data-corners={$prefs.corners}
   data-radial-page={$radialShown ? $radialRoute : undefined}
   onmouseenter={handleMouseEnter}
@@ -125,10 +134,17 @@
     {:else}
       <div class="shell-body">
         <Sidebar />
-        <Workspace {onPluginOperate} {onPluginImport} {onFontOperate} />
+        <Workspace
+          {onPluginOperate}
+          {onPluginImport}
+          {onFontOperate}
+          {onModuleToggle}
+          {onModuleRemove}
+        />
       </div>
     {/if}
 
+    <RadialMenu />
     <Notifications />
   </main>
 
@@ -146,7 +162,6 @@
 </div>
 
 <style>
-  /* In browser preview, allow toggling between compact panel and full responsive viewport */
   .app-root.web-compact {
     max-width: 100%;
     margin: 0 auto;

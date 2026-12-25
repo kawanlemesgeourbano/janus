@@ -1,16 +1,14 @@
-// Layer 1: Navigation, window sizing/docking, compact/responsive transitions, and radial menu coordination.
+// Layer 1: Navigation, window sizing/docking, compact/responsive transitions, and Svelte RadialMenu coordination.
 import { get } from 'svelte/store';
 import { tauriService } from '../services/tauri';
-import { RadialView, type RadialFrame } from '../modules/radial/radial';
+import type { RadialFrame } from '../modules/radial/radial';
 import type { Layout } from '../modules/plugins/plugin-manager';
 import { moveSelection, PAGE_SIZE } from '../models/radial-model.mjs';
-import { directText } from '../models/model.mjs';
-import { agentLabel, pickerAction } from '../models/interaction-model.mjs';
+import { pickerAction } from '../models/interaction-model.mjs';
 import { Sound } from '../modules/avatar/sound';
 import type { PageId, SettingsSection } from './config';
 import {
   activeCity,
-  activeGuidance,
   activeModal,
   activePage,
   aiBusy,
@@ -41,11 +39,8 @@ import {
 } from './state';
 
 let rootElement: HTMLElement | null = null;
-let radialView: RadialView | null = null;
-let radialFrame: RadialFrame | null = null;
+let lastRadialFrame: RadialFrame | null = null;
 let radialSizing = Promise.resolve();
-let radialTransition = 0;
-let radialFolding = false;
 let movingProgrammatically = false;
 let chatReturnCompact = false;
 let pickerReturnCompact = false;
@@ -70,12 +65,11 @@ export function isMovingProgrammatically() {
 }
 
 export function isRadialFolding() {
-  return radialFolding;
+  return false;
 }
 
 export function syncRadialAgentName() {
-  const agent = get(connectedAgent);
-  radialView?.setAgentName(agent ? agentLabel(agent) : 'Agente IA');
+  /* Handled reactively by RadialMenu.svelte via connectedAgent store */
 }
 
 export async function dockWindow(home = true) {
@@ -96,12 +90,12 @@ export async function dockWindow(home = true) {
   }
 }
 
-export async function sizeRadial(frame: RadialFrame, force = false) {
-  const old = radialFrame;
-  radialFrame = frame;
+export async function syncRadialFrame(frame: RadialFrame, force = false) {
+  const old = lastRadialFrame;
+  lastRadialFrame = frame;
   if (rootElement) {
-    rootElement.style.width = frame.geometry.width + 'px';
-    rootElement.style.height = frame.geometry.height + 'px';
+    rootElement.style.setProperty('--radial-width', `${frame.geometry.width}px`);
+    rootElement.style.setProperty('--radial-height', `${frame.geometry.height}px`);
   }
   if (!tauriService.isNative) return;
   if (
@@ -148,33 +142,16 @@ export async function sizeRadial(frame: RadialFrame, force = false) {
 }
 
 export function refreshRadialScale() {
-  if (get(radialShown) && radialFrame) {
-    void sizeRadial(radialFrame, true);
+  if (get(radialShown) && lastRadialFrame) {
+    void syncRadialFrame(lastRadialFrame, true);
   }
 }
 
 export async function showRadial(value = false) {
+  if (!get(radialLayout)) return;
   const wasShown = get(radialShown);
   const wasCompact = get(compact);
-  const transition = ++radialTransition;
 
-  if (
-    value &&
-    wasShown &&
-    !wasCompact &&
-    !get(radialPicker) &&
-    get(radialRoute) === 'home' &&
-    !matchMedia('(prefers-reduced-motion: reduce)').matches
-  ) {
-    radialFolding = true;
-    radialView?.element.classList.add('radial-retract');
-    await new Promise((resolve) => setTimeout(resolve, 320));
-    if (transition !== radialTransition) return;
-  }
-  radialFolding = false;
-  radialView?.element.classList.remove('radial-retract');
-
-  if (!get(radialLayout) || !radialView) return;
   radialRoute.set('home');
   activeModal.set(null);
   if (get(chatOpen)) {
@@ -191,15 +168,6 @@ export async function showRadial(value = false) {
   radialShown.set(true);
   radialPicker.set(false);
 
-  const frame = radialView.main(
-    value,
-    {
-      divergences: get(groups).length,
-      parameters: get(activeGuidance).parameters.filter((s) => s.text.trim()).length
-    },
-    (action) => void radialAction(action)
-  );
-  await sizeRadial(frame);
   if (wasShown && wasCompact !== value) {
     Sound.play(value ? 'radialClose' : 'radialOpen');
   }
@@ -208,17 +176,15 @@ export async function showRadial(value = false) {
 
 export async function leaveRadial() {
   if (!get(radialShown)) return;
-  ++radialTransition;
-  radialFolding = false;
   radialShown.set(false);
   radialPicker.set(false);
   await radialSizing;
-  radialFrame = null;
+  lastRadialFrame = null;
   compact.set(false);
   radialRoute.set('home');
   if (rootElement) {
-    rootElement.style.width = '';
-    rootElement.style.height = '';
+    rootElement.style.removeProperty('--radial-width');
+    rootElement.style.removeProperty('--radial-height');
   }
   if (tauriService.isNative) {
     await tauriService.setRadialRegion(null);
@@ -229,11 +195,8 @@ export async function leaveRadial() {
 }
 
 export async function radialAction(action: string, section: SettingsSection = 'general') {
-  if (!radialView) return;
+  if (!get(radialLayout)) return;
   if (get(pickerState).active) await closeCategory();
-  ++radialTransition;
-  radialFolding = false;
-  radialView.element.classList.remove('radial-retract');
   if (action === 'home') {
     await showRadial(false);
     return;
@@ -248,17 +211,6 @@ export async function radialAction(action: string, section: SettingsSection = 'g
   radialShown.set(true);
   radialPicker.set(false);
 
-  const frame = radialView.main(
-    false,
-    {
-      divergences: get(groups).length,
-      parameters: get(activeGuidance).parameters.filter((s) => s.text.trim()).length
-    },
-    (name) => void radialAction(name),
-    true,
-    action
-  );
-  await sizeRadial(frame);
   if (action === 'settings') {
     openSettings(section);
     return;
@@ -273,27 +225,18 @@ export async function radialAction(action: string, section: SettingsSection = 'g
 
 export async function changeRadialPlugin(layout: Layout | null) {
   if (get(pickerState).active) await closeCategory();
-  if (get(radialShown)) await leaveRadial();
-  radialView?.destroy();
-  radialView = null;
+  if (get(radialShown) && !layout) await leaveRadial();
   radialLayout.set(layout);
-  if (layout && rootElement) {
+  if (layout) {
     if (get(chatOpen)) await closeChat();
     activeModal.set(null);
-    const agent = get(connectedAgent);
-    radialView = new RadialView(rootElement, layout, get(prefs).anchor.endsWith('left'), agent ? agentLabel(agent) : 'Agente IA');
-    await showRadial(true);
+    // Open expanded so the user immediately sees the functional circular petals
+    await showRadial(false);
   }
 }
 
 export async function rebuildRadialSide() {
-  const layout = get(radialLayout);
-  if (!layout || !rootElement) return;
-  radialView?.destroy();
-  const agent = get(connectedAgent);
-  radialView = new RadialView(rootElement, layout, get(prefs).anchor.endsWith('left'), agent ? agentLabel(agent) : 'Agente IA');
-  if (get(radialRoute) === 'home') await showRadial(get(compact));
-  else await radialAction(get(radialRoute));
+  /* Handled reactively by RadialMenu.svelte via prefs.anchor */
 }
 
 export function showPage(page: PageId, override = false) {
@@ -309,7 +252,7 @@ export function showPage(page: PageId, override = false) {
   searchOverride.set(override);
   if (target === 'parameters') {
     reactMascot('idea', 'navigate');
-  } else if (target === 'plugins') {
+  } else if (target === 'plugins' || target.startsWith('module:')) {
     reactMascot('curious', 'navigate');
   }
 }
@@ -352,9 +295,7 @@ export async function setCompact(value: boolean) {
 
 export async function toggleMaximize() {
   if (get(radialShown)) return;
-  if (get(compact)) {
-    await setCompact(false);
-  }
+  if (get(compact)) await setCompact(false);
   if (tauriService.isNative) {
     const nowMax = await tauriService.toggleMaximize();
     maximized.set(nowMax);
@@ -465,35 +406,6 @@ export async function togglePanel() {
   }
 }
 
-function paintRadialPicker(focus = false) {
-  if (!radialView) return;
-  const p = get(pickerState);
-  const $prefs = get(prefs);
-  const frame = radialView.picker({
-    title: p.title,
-    items: p.items.map((item) => ({ text: directText(item.text) })),
-    index: p.index,
-    note: p.note,
-    guidance: $prefs.showPickerGuidance,
-    copyMode: $prefs.copyMode,
-    pick: (index) => void pickCategoryItem(index),
-    select: (index) => {
-      if (index === get(pickerState).index) return;
-      pickerState.update((s) => ({ ...s, index }));
-      paintRadialPicker();
-    },
-    close: () => void closeCategory(),
-    toggleGuidance: () => {
-      updatePrefs((d) => {
-        d.showPickerGuidance = !d.showPickerGuidance;
-      });
-      paintRadialPicker();
-    }
-  });
-  void sizeRadial(frame);
-  if (focus) radialView.focus(p.index % PAGE_SIZE);
-}
-
 export function requestCategory(name: string) {
   categoryQueue = categoryQueue
     .then(() => openCategory(name))
@@ -522,12 +434,10 @@ export async function openCategory(name: string) {
 
   pickerState.set({ active: true, name, title, items, index: 0, note });
 
-  if (get(radialLayout) && radialView) {
+  if (get(radialLayout)) {
     radialShown.set(true);
     radialPicker.set(true);
     compact.set(false);
-    paintRadialPicker(true);
-    await radialSizing;
     if (tauriService.isNative) await tauriService.showAndFocus();
     return;
   }
@@ -568,6 +478,14 @@ export async function pickCategoryItem(index: number) {
   if (item) await chooseDivergenceItem(item);
 }
 
+function focusRadialPetal(index: number) {
+  requestAnimationFrame(() => {
+    document.querySelector<HTMLButtonElement>(`#radial-root [data-radial-index="${index}"]`)?.focus({
+      preventScroll: true
+    });
+  });
+}
+
 export function handleRadialKeys(e: KeyboardEvent): boolean {
   if (
     !get(radialShown) ||
@@ -583,8 +501,9 @@ export function handleRadialKeys(e: KeyboardEvent): boolean {
     const p = get(pickerState);
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) {
       e.preventDefault();
-      pickerState.update((s) => ({ ...s, index: moveSelection(s.index, p.items.length, e.key) }));
-      paintRadialPicker(true);
+      const nextIdx = moveSelection(p.index, p.items.length, e.key);
+      pickerState.update((s) => ({ ...s, index: nextIdx }));
+      focusRadialPetal(nextIdx % PAGE_SIZE);
       return true;
     }
     if (e.key === 'Escape') {
@@ -607,7 +526,7 @@ export function handleRadialKeys(e: KeyboardEvent): boolean {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) && !get(compact) && get(radialRoute) === 'home') {
       e.preventDefault();
       const index = Number((document.activeElement as HTMLElement)?.dataset.radialIndex ?? -1);
-      radialView?.focus(moveSelection(index, 5, e.key));
+      focusRadialPetal(moveSelection(index, 5, e.key));
       return true;
     }
     if (e.key === 'Escape') {

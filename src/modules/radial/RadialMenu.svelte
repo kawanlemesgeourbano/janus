@@ -1,0 +1,258 @@
+<script lang="ts">
+  import { brief, pickerPage } from '../../models/radial-model.mjs';
+  import { directText } from '../../models/model.mjs';
+  import { agentLabel } from '../../models/interaction-model.mjs';
+  import { computeRadialFrame, RADIAL_ICONS, type RadialMode } from './radial';
+  import {
+    compact,
+    connectedAgent,
+    pickerState,
+    prefs,
+    radialLayout,
+    radialPicker,
+    radialRoute,
+    radialShown,
+    reactMascot,
+    updatePrefs
+  } from '../../app/state';
+  import {
+    closeCategory,
+    pickCategoryItem,
+    radialAction,
+    showRadial,
+    syncRadialFrame
+  } from '../../app/navigation';
+
+  let mode = $derived<RadialMode>(
+    $radialPicker ? 'picker' : $compact ? 'compact' : $radialRoute !== 'home' ? 'workspace' : 'home'
+  );
+
+  let leftSide = $derived($prefs.anchor.endsWith('left'));
+
+  let pageInfo = $derived(
+    $radialPicker ? pickerPage($pickerState.items.length, $pickerState.index) : null
+  );
+
+  let visiblePickerItems = $derived(
+    $radialPicker && pageInfo
+      ? $pickerState.items.slice(pageInfo.start, pageInfo.end).map((item, offset) => ({
+          index: pageInfo!.start + offset,
+          text: directText(item.text)
+        }))
+      : []
+  );
+
+  let petalItems = $derived(
+    mode === 'picker'
+      ? visiblePickerItems.map((entry) => ({
+          key: `pick-${entry.index}`,
+          title: brief(entry.text),
+          icon: '',
+          selected: entry.index === $pickerState.index,
+          onClick: () => void pickCategoryItem(entry.index),
+          onFocus: () => {
+            if (entry.index !== $pickerState.index) {
+              pickerState.update((s) => ({ ...s, index: entry.index }));
+            }
+          }
+        }))
+      : mode === 'home' && $radialLayout
+        ? $radialLayout.slots.map((slot) => ({
+            key: slot.action,
+            title: slot.action === 'agent' ? ($connectedAgent ? agentLabel($connectedAgent) : 'Agente IA') : slot.label,
+            icon: slot.icon,
+            selected: false,
+            onClick: () => {
+              reactMascot('happy', 'navigate');
+              void radialAction(slot.action);
+            },
+            onFocus: undefined
+          }))
+        : []
+  );
+
+  let frame = $derived(computeRadialFrame(mode, leftSide, petalItems.length));
+
+  // Sync window size & native hit-test polygons reactively whenever geometry changes
+  $effect(() => {
+    if ($radialShown && $radialLayout) {
+      document.documentElement.style.setProperty('--radial-cx', `${frame.geometry.cx}px`);
+      document.documentElement.style.setProperty('--radial-cy', `${frame.geometry.cy}px`);
+      document.documentElement.style.setProperty('--radial-hub-size', `${frame.geometry.hub}px`);
+      for (const [key, color] of Object.entries($radialLayout.palette)) {
+        document.documentElement.style.setProperty(`--radial-${key}`, color);
+      }
+      void syncRadialFrame(frame);
+    }
+  });
+
+  function toggleHub() {
+    if (mode === 'compact') {
+      reactMascot('wave', 'radialOpen');
+      void showRadial(false);
+    } else if (mode === 'home') {
+      reactMascot('wink', 'radialClose');
+      void showRadial(true);
+    }
+  }
+</script>
+
+{#if $radialShown && $radialLayout}
+  <section
+    id="radial-root"
+    class="radial-surface"
+    data-mode={mode}
+    aria-label={mode === 'compact'
+      ? 'Janus circular recolhido'
+      : mode === 'picker'
+        ? 'Selecionar divergência no menu circular'
+        : 'Menu circular do Janus'}
+    style={`width:${frame.geometry.width}px;height:${frame.geometry.height}px;`}
+  >
+    <!-- SVG petal fan -->
+    {#if frame.petals.length > 0}
+      <svg
+        class="radial-shapes"
+        viewBox={`0 0 ${frame.geometry.width} ${frame.geometry.height}`}
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id="radial-paper-depth" x1="0" y1="0" x2="0.6" y2="1">
+            <stop offset="0%" stop-color={$radialLayout.palette.paper} />
+            <stop offset="100%" stop-color="#e5e1d8" />
+          </linearGradient>
+        </defs>
+        {#each frame.petals as petal, index (petalItems[index]?.key ?? index)}
+          <path
+            d={petal.path}
+            class={[petalItems[index]?.selected && 'selected']}
+            style={`transform-origin:${frame.geometry.cx}px ${frame.geometry.cy}px;`}
+          />
+        {/each}
+      </svg>
+
+      {#each frame.petals as petal, index (petalItems[index]?.key ?? index)}
+        {@const item = petalItems[index]}
+        {#if item}
+          <button
+            type="button"
+            class="radial-petal"
+            data-radial-index={index}
+            aria-label={item.title}
+            aria-pressed={mode === 'picker' ? item.selected : undefined}
+            style={`left:${petal.x}px;top:${petal.y}px;width:${petal.w}px;height:${petal.h}px;clip-path:${petal.clipPath};transform-origin:${petal.originX}px ${petal.originY}px;`}
+            onclick={item.onClick}
+            onpointerenter={item.onFocus}
+            onfocus={item.onFocus}
+          >
+            <span
+              class="radial-petal-copy"
+              style={`left:${petal.label[0] - petal.x}px;top:${petal.label[1] - petal.y}px;`}
+            >
+              {#if item.icon}
+                <span class="radial-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    {@html RADIAL_ICONS[item.icon] || RADIAL_ICONS.plugins}
+                  </svg>
+                </span>
+              {/if}
+              <strong>{item.title}</strong>
+            </span>
+          </button>
+        {/if}
+      {/each}
+    {/if}
+
+    <!-- Circular Hub -->
+    <div
+      class="radial-hub"
+      style={`left:${frame.geometry.cx - frame.geometry.hub}px;top:${frame.geometry.cy - frame.geometry.hub}px;width:${frame.geometry.hub * 2}px;height:${frame.geometry.hub * 2}px;`}
+    >
+      {#if mode === 'compact' || mode === 'home'}
+        <button
+          type="button"
+          class="radial-hub-toggle"
+          aria-label={mode === 'compact' ? 'Abrir menu circular' : 'Recolher menu circular'}
+          title={$prefs.showHelp ? (mode === 'compact' ? 'Abrir leque' : 'Recolher leque') : undefined}
+          onclick={toggleHub}
+        >
+          {mode === 'compact' ? 'Abrir menu' : 'Recolher'}
+        </button>
+      {:else if mode === 'workspace'}
+        <button
+          type="button"
+          class="radial-home"
+          aria-label="Voltar ao menu circular"
+          onclick={() => void radialAction('home')}
+        >
+          ← Voltar
+        </button>
+      {:else if mode === 'picker' && pageInfo}
+        <div class="radial-preview">
+          <div class="radial-preview-top">
+            <button
+              type="button"
+              class="radial-picker-back"
+              aria-label="Voltar"
+              onclick={() => void closeCategory()}
+            >
+              ←
+            </button>
+            <small>{$pickerState.title}</small>
+          </div>
+
+          <p class="radial-full-text" aria-live="polite">
+            {$pickerState.items[$pickerState.index]
+              ? directText($pickerState.items[$pickerState.index].text)
+              : 'Nenhuma opção disponível.'}
+          </p>
+
+          <button
+            type="button"
+            class="radial-confirm"
+            disabled={!$pickerState.items.length}
+            onclick={() => void pickCategoryItem($pickerState.index)}
+          >
+            {$prefs.copyMode === 'paste' ? 'Colar' : 'Copiar'} · Enter
+          </button>
+
+          <button
+            type="button"
+            class="radial-guidance-toggle"
+            aria-expanded={$prefs.showPickerGuidance}
+            onclick={() =>
+              updatePrefs((p) => {
+                p.showPickerGuidance = !p.showPickerGuidance;
+              })}
+          >
+            {$prefs.showPickerGuidance ? 'Ocultar orientação' : 'Mostrar orientação'}
+          </button>
+
+          {#if $prefs.showPickerGuidance}
+            <p class="radial-note">{$pickerState.note}</p>
+          {/if}
+
+          <div class="radial-pages">
+            <button
+              type="button"
+              aria-label="Página anterior"
+              disabled={pageInfo.page === 0}
+              onclick={() => pickerState.update((s) => ({ ...s, index: pageInfo!.start - 1 }))}
+            >
+              ‹
+            </button>
+            <span>{$pickerState.index + 1}/{$pickerState.items.length} · {pageInfo.page + 1}/{pageInfo.pages}</span>
+            <button
+              type="button"
+              aria-label="Próxima página"
+              disabled={pageInfo.page >= pageInfo.pages - 1}
+              onclick={() => pickerState.update((s) => ({ ...s, index: pageInfo!.end }))}
+            >
+              ›
+            </button>
+          </div>
+        </div>
+      {/if}
+    </div>
+  </section>
+{/if}

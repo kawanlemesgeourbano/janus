@@ -263,6 +263,15 @@ export function setCornerMode(mode: CornerMode) {
   reactMascot('wink', 'toggle');
 }
 
+// Sector selection (persisted for upcoming per-sector customization)
+export function setSector(sector: Prefs['sector']) {
+  if (get(prefs).sector === sector) return;
+  updatePrefs((p) => {
+    p.sector = sector;
+  });
+  reactMascot(sector ? 'proud' : 'happy', 'toggle');
+}
+
 // Divergence group expand/collapse controls
 export function toggleGroupCollapsed(groupId: string) {
   let nowCollapsed = false;

@@ -192,7 +192,7 @@
   onclose={closeModal}
 >
   {#snippet headerExtra()}
-    <nav class="settings-nav" role="tablist" aria-label="Grupos de configurações" style="padding:10px 0 0;border:0;">
+    <div class="settings-nav" role="tablist" aria-label="Grupos de configurações" style="padding:10px 0 0;border:0;">
       {#each [
         ['general', 'Geral'],
         ['window', 'Janela'],
@@ -212,7 +212,7 @@
           {label}
         </button>
       {/each}
-    </nav>
+    </div>
   {/snippet}
 
   <div style="display:flex;flex-direction:column;gap:10px;">

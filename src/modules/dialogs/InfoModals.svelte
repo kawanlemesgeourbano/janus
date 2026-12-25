@@ -66,7 +66,7 @@
       Fonte do projeto ativo: {$activeCity.source || 'Nenhum projeto'}. Nenhuma regra de outro projeto é aplicada automaticamente.
     </p>
     <p class="small">
-      Preferências e projetos ficam em dados/preferencias.json ao lado do executável. As conexões de IA ficam no Gerenciador de Credenciais do Windows.
+      Preferências, projetos e plugins ficam em %LOCALAPPDATA%\Janus\dados (sem precisar de administrador). As conexões de IA ficam no Gerenciador de Credenciais do Windows.
     </p>
   </details>
 </Modal>

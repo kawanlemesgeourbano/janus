@@ -13,6 +13,7 @@ import { dragSurface, welcomeKey } from '../models/interaction-model.mjs';
 import { tauriService } from '../services/tauri';
 import { createUpdaterController } from '../services/updater';
 import { createPluginController } from '../modules/plugins/plugin-manager';
+import { createModuleRegistry, modulesMessage } from '../modules/plugins/registry';
 import { createFontController } from '../modules/fonts/fonts';
 import { checkAiConnection, requestHourlyWelcome } from '../modules/ai/ai';
 import { Sound } from '../modules/avatar/sound';
@@ -221,6 +222,8 @@ async function boot() {
     }
   );
 
+  const moduleRegistry = createModuleRegistry();
+
   const fontController = createFontController((status) => {
     fontStatus.set(status);
     if (!status.enabled && get(settingsSection) === 'fonts') {
@@ -230,21 +233,43 @@ async function boot() {
 
   const updaterController = createUpdaterController((status) => updaterStatus.set(status));
 
+  async function handleUnifiedPluginImport(file: File) {
+    try {
+      if (file.size > 40000) throw Error('O plugin deve ter até 40 KB.');
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      if (parsed && (parsed.kind === 'interface.theme' || parsed.kind === 'workspace.panel')) {
+        const mod = await moduleRegistry.importManifest(parsed);
+        notify(`Módulo "${mod.name}" inserido e ativado.`);
+        reactMascot('celebrate', 'plugin');
+        return;
+      }
+      const ok = await pluginController.importRadialContent(text);
+      if (ok) {
+        notify('Layout circular importado e ativado.');
+        reactMascot('celebrate', 'plugin');
+      } else {
+        reactMascot('glitch', 'glitch');
+      }
+    } catch (error) {
+      modulesMessage.set(String(error));
+      notify(String(error), true);
+      reactMascot('glitch', 'glitch');
+    }
+  }
+
   // Mount Svelte 5 root application
   const target = document.getElementById('app')!;
   mount(App, {
     target,
     props: {
       onPluginOperate: (action, enabled) => void pluginController.operate(action, enabled),
-      onPluginImport: (file) => {
-        void pluginController.importFile(file).then((ok) => {
-          if (ok) reactMascot('celebrate', 'plugin');
-          else reactMascot('glitch', 'glitch');
-        });
-      },
+      onPluginImport: (file) => void handleUnifiedPluginImport(file),
       onFontOperate: (action) => void fontController.operate(action),
       onSelectFont: (role, file) => void fontController.selectFont(role, file),
       onRestoreFont: (role) => void fontController.restoreFont(role),
+      onModuleToggle: (id, enabled) => void moduleRegistry.toggleModule(id, enabled),
+      onModuleRemove: (id) => void moduleRegistry.removeModule(id),
       onCheckUpdate: () => void updaterController.check(true),
       onToggleAutoUpdate: (enabled) => void updaterController.setAutomatic(enabled),
       onApplyUpdate: () => void updaterController.apply(() => savePrefs())
@@ -387,6 +412,7 @@ async function boot() {
     await tauriService.updateHealthy();
   } else {
     await pluginController.init();
+    await moduleRegistry.init();
     await fontController.init();
     if (tauriService.isNative) {
       if (!get(pluginStatus).enabled && get(prefs).hover) {

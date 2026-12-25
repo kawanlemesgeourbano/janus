@@ -614,6 +614,7 @@
   border: 1px solid var(--border-card);
   border-radius: var(--radius-lg);
   overflow: hidden;
+  flex-shrink: 0;
   background: var(--surface-card);
   content-visibility: auto;
   contain-intrinsic-size: auto 72px;

@@ -2,6 +2,7 @@
   import { projectLabel } from '../../models/project-ui.mjs';
   import { agentLabel } from '../../models/interaction-model.mjs';
   import Button from '../common/Button.svelte';
+  import { SECTORS, type SectorId } from '../../app/config';
   import {
     activeModal,
     activePage,
@@ -13,11 +14,12 @@
     prefs,
     projectEditorMode,
     reactMascot,
-    setCornerMode,
+    setSector,
     updatePrefs
   } from '../../app/state';
   import { openSettings, resetProjectFilters, showPage } from '../../app/navigation';
   import { Sound } from '../../modules/avatar/sound';
+  import { activePluginPanels } from '../../modules/plugins/registry';
 
   function handleCityChange(e: Event) {
     const id = (e.currentTarget as HTMLSelectElement).value;
@@ -27,6 +29,10 @@
     resetProjectFilters();
     reactMascot('scanning', 'scan');
     void configureAppShortcuts();
+  }
+
+  function handleSectorChange(e: Event) {
+    setSector((e.currentTarget as HTMLSelectElement).value as SectorId);
   }
 
   function openProjectModal(edit: boolean) {
@@ -98,12 +104,29 @@
     </div>
   </div>
 
+  <div>
+    <label class="field-label" style="margin:0 0 6px" for="sidebar-sector">SETOR</label>
+    <div class="project-select-wrap">
+      <select
+        id="sidebar-sector"
+        aria-label="Setor de atuação"
+        value={$prefs.sector}
+        onchange={handleSectorChange}
+      >
+        <option value="">Selecionar setor…</option>
+        {#each SECTORS as sector (sector.id)}
+          <option value={sector.id}>{sector.label}</option>
+        {/each}
+      </select>
+      <svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4" /></svg>
+    </div>
+  </div>
+
   <nav class="sidebar-nav" aria-label="Menus do projeto">
     {#if $prefs.showDivergences}
       <button
         type="button"
-        class="sidebar-nav-btn"
-        class:active={$activePage === 'divergences'}
+        class={['sidebar-nav-btn', $activePage === 'divergences' && 'active']}
         onclick={() => {
           Sound.play('navigate');
           showPage('divergences');
@@ -117,8 +140,7 @@
     {#if $prefs.showParameters}
       <button
         type="button"
-        class="sidebar-nav-btn"
-        class:active={$activePage === 'parameters'}
+        class={['sidebar-nav-btn', $activePage === 'parameters' && 'active']}
         onclick={() => showPage('parameters')}
       >
         <span>Parâmetros</span>
@@ -126,10 +148,20 @@
       </button>
     {/if}
 
+    {#each $activePluginPanels as panel (panel.id)}
+      <button
+        type="button"
+        class={['sidebar-nav-btn', $activePage === `module:${panel.id}` && 'active']}
+        onclick={() => showPage(`module:${panel.id}`)}
+      >
+        <span>{panel.tabLabel}</span>
+        <span class="pill-count">{panel.items.length}</span>
+      </button>
+    {/each}
+
     <button
       type="button"
-      class="sidebar-nav-btn"
-      class:active={$activePage === 'plugins'}
+      class={['sidebar-nav-btn', $activePage === 'plugins' && 'active']}
       onclick={() => showPage('plugins')}
     >
       <span>Plugins+</span>
@@ -140,26 +172,4 @@
       <span>Configurações</span>
     </button>
   </nav>
-
-  <div class="sidebar-footer-card">
-    <span class="field-label" style="margin:0">CANTOS DA INTERFACE</span>
-    <div class="corner-switch-row" role="group" aria-label="Estilo dos cantos">
-      <button
-        type="button"
-        class:active={$prefs.corners === 'rounded'}
-        aria-pressed={$prefs.corners === 'rounded'}
-        onclick={() => setCornerMode('rounded')}
-      >
-        Arredondados
-      </button>
-      <button
-        type="button"
-        class:active={$prefs.corners === 'square'}
-        aria-pressed={$prefs.corners === 'square'}
-        onclick={() => setCornerMode('square')}
-      >
-        Quadrados
-      </button>
-    </div>
-  </div>
 </aside>

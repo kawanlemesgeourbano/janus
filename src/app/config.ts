@@ -7,7 +7,16 @@ export const STORAGE_PREFS_KEY = 'janus.preferences';
 
 export type CornerMode = 'rounded' | 'square';
 export type CopyMode = 'copy' | 'paste';
-export type PageId = 'divergences' | 'parameters' | 'plugins';
+export type SectorId = '' | 'producao' | 'controle-qualidade' | 'atendimento-externo' | 'gerencia';
+export const SECTORS: { id: Exclude<SectorId, ''>; label: string }[] = [
+  { id: 'producao', label: 'Produção' },
+  { id: 'controle-qualidade', label: 'Controle de Qualidade' },
+  { id: 'atendimento-externo', label: 'Atendimento Externo' },
+  { id: 'gerencia', label: 'Gerência' }
+];
+const VALID_SECTORS = new Set<string>(['', ...SECTORS.map((s) => s.id)]);
+
+export type PageId = 'divergences' | 'parameters' | 'plugins' | `module:${string}`;
 export type SettingsSection = 'general' | 'window' | 'shortcuts' | 'agent' | 'fonts';
 export type ActiveModal =
   | null
@@ -33,6 +42,7 @@ export type City = {
 export type Prefs = {
   settingsVersion: number;
   name: string;
+  sector: SectorId;
   anchor: string;
   position?: { x: number; y: number };
   lastPosition?: { x: number; y: number };
@@ -64,13 +74,14 @@ export type Prefs = {
 export const EMPTY_PROJECT: City = { id: '', name: 'Nenhum projeto', source: '', items: [] };
 
 export const DEFAULT_PREFS: Prefs = {
-  settingsVersion: 12,
+  settingsVersion: 13,
   showHelp: true,
   autoGreeting: true,
   showDivergences: true,
   showParameters: true,
   showPickerGuidance: true,
   name: '',
+  sector: '',
   anchor: 'top-right',
   smartTransparency: true,
   corners: 'rounded',
@@ -104,6 +115,9 @@ export function sanitizePrefs(saved: unknown, baseCatalog: City[]): { prefs: Pre
   mergedCatalog = mergeProjects(baseCatalog, next.customCities) as City[];
 
   if (typeof s.name === 'string') next.name = s.name.slice(0, 100);
+  if (typeof s.sector === 'string' && VALID_SECTORS.has(s.sector)) {
+    next.sector = s.sector as SectorId;
+  }
   if (typeof s.anchor === 'string' && ['top-right', 'top-left', 'bottom-left', 'bottom-right', 'custom'].includes(s.anchor)) {
     next.anchor = s.anchor;
   }

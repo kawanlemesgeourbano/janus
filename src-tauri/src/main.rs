@@ -5,6 +5,7 @@ mod update_protocol;
 mod updates;
 mod plugins;
 mod fonts;
+mod storage;
 mod window_shape;
 use paste::*;
 use ai::*;
@@ -21,8 +22,7 @@ struct Binding { id: String, shortcut: String }
 struct ShortcutIssue { id: String, message: String }
 
 fn settings_path() -> Result<std::path::PathBuf, String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    Ok(exe.parent().ok_or("Pasta do aplicativo indisponível")?.join("dados").join("preferencias.json"))
+    storage::settings_file()
 }
 #[tauri::command]
 fn load_settings() -> Result<Option<serde_json::Value>, String> {
@@ -124,6 +124,10 @@ fn main() {
         .on_window_event(|window,event|{if matches!(event,tauri::WindowEvent::CloseRequested{..}){updates::on_close(window.app_handle());}})
         .setup(|app| {
             if matches!(updates::startup(),Ok(true)){app.handle().exit(0);return Ok(());}
+            if !updates::is_probe() {
+                storage::migrate_legacy_data();
+                storage::hide_companion_files();
+            }
             let handle=app.handle().clone();
             std::thread::spawn(move || loop {
                 std::thread::sleep(std::time::Duration::from_millis(33));
@@ -142,6 +146,6 @@ fn main() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load_settings, save_settings, copy_text, paste_text,configure_shortcuts,display_name,set_tracking,dock_window,ai_status,ai_connect,ai_remove,ai_ask,updates::update_status,updates::update_apply,updates::update_check,updates::update_automatic,updates::update_healthy,updates::update_is_probe,fonts::font_plugin_status,fonts::font_plugin_install,fonts::font_plugin_toggle,fonts::font_plugin_remove,fonts::font_file,plugins::plugin_status,plugins::plugin_import,plugins::plugin_install,plugins::plugin_toggle,plugins::plugin_remove,window_shape::radial_region])
+        .invoke_handler(tauri::generate_handler![load_settings, save_settings, copy_text, paste_text,configure_shortcuts,display_name,set_tracking,dock_window,ai_status,ai_connect,ai_remove,ai_ask,updates::update_status,updates::update_apply,updates::update_check,updates::update_automatic,updates::update_healthy,updates::update_is_probe,fonts::font_plugin_status,fonts::font_plugin_install,fonts::font_plugin_toggle,fonts::font_plugin_remove,fonts::font_file,plugins::plugin_status,plugins::plugin_import,plugins::plugin_install,plugins::plugin_toggle,plugins::plugin_remove,plugins::plugin_modules_list,plugins::plugin_module_save,plugins::plugin_module_toggle,plugins::plugin_module_remove,window_shape::radial_region])
         .run(context).expect("Não foi possível iniciar o Janus");
 }

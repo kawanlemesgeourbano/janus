@@ -52,7 +52,38 @@ fn prepare_local(content:&str)->Result<Vec<u8>,String>{
  Ok(result)
 }
 fn bytes_to_text(bytes:&[u8])->Result<&str,String>{std::str::from_utf8(bytes).map_err(|_|"Use um arquivo JSON UTF-8".into())}
-pub(crate) fn directory()->Result<PathBuf,String>{let exe=std::env::current_exe().map_err(|e|e.to_string())?;let root=exe.parent().ok_or("Pasta indisponível")?.join("dados");normal_file(&root)?;let dir=root.join("plugins");normal_file(&dir)?;fs::create_dir_all(&dir).map_err(|_|"Não foi possível salvar plugins nesta pasta")?;Ok(dir)}
+pub(crate) fn directory()->Result<PathBuf,String>{crate::storage::plugins_dir()}
+#[derive(Clone,Serialize,Deserialize)]pub struct StoredModule{pub id:String,pub enabled:bool,pub manifest:serde_json::Value}
+fn valid_module_id(id:&str)->bool{!id.is_empty()&&id.len()<=48&&id.bytes().all(|b|b.is_ascii_lowercase()||b.is_ascii_digit()||b==b'-'||b==b'_')}
+#[tauri::command]pub fn plugin_modules_list()->Result<Vec<StoredModule>,String>{
+    let dir=crate::storage::modules_dir()?;let mut items=Vec::new();
+    for entry in fs::read_dir(&dir).map_err(|e|e.to_string())?.flatten(){
+        let path=entry.path();if normal_file(&path).is_err()||path.extension().and_then(|s|s.to_str())!=Some("json"){continue;}
+        if fs::metadata(&path).map(|m|m.len()).unwrap_or(99999)>40000{continue;}
+        if let Ok(bytes)=fs::read(&path){if let Ok(item)=serde_json::from_slice::<StoredModule>(&bytes){if valid_module_id(&item.id){items.push(item);}}}
+    }
+    items.sort_by(|a,b|a.id.cmp(&b.id));Ok(items)
+}
+#[tauri::command]pub fn plugin_module_save(plugins:tauri::State<Plugins>,id:String,enabled:bool,manifest:serde_json::Value)->Result<Vec<StoredModule>,String>{
+    let _guard=plugins.0.try_lock().map_err(|_|"Aguarde a operação terminar")?;
+    if !valid_module_id(&id){return Err("Identificador de plugin inválido".into());}
+    let bytes=serde_json::to_vec(&StoredModule{id:id.clone(),enabled,manifest}).map_err(|e|e.to_string())?;
+    if bytes.len()>40000{return Err("Módulo de plugin excede 40 KB".into());}
+    atomic(&crate::storage::modules_dir()?.join(format!("{id}.json")),&bytes)?;plugin_modules_list()
+}
+#[tauri::command]pub fn plugin_module_toggle(plugins:tauri::State<Plugins>,id:String,enabled:bool)->Result<Vec<StoredModule>,String>{
+    let _guard=plugins.0.try_lock().map_err(|_|"Aguarde a operação terminar")?;
+    if !valid_module_id(&id){return Err("Identificador de plugin inválido".into());}
+    let path=crate::storage::modules_dir()?.join(format!("{id}.json"));normal_file(&path)?;
+    let mut item:StoredModule=serde_json::from_slice(&fs::read(&path).map_err(|_|"Plugin não encontrado")?).map_err(|_|"Plugin inválido")?;
+    item.enabled=enabled;atomic(&path,&serde_json::to_vec(&item).map_err(|e|e.to_string())?)?;plugin_modules_list()
+}
+#[tauri::command]pub fn plugin_module_remove(plugins:tauri::State<Plugins>,id:String)->Result<Vec<StoredModule>,String>{
+    let _guard=plugins.0.try_lock().map_err(|_|"Aguarde a operação terminar")?;
+    if !valid_module_id(&id){return Err("Identificador de plugin inválido".into());}
+    let path=crate::storage::modules_dir()?.join(format!("{id}.json"));normal_file(&path)?;
+    if path.exists(){fs::remove_file(&path).map_err(|_|"Não foi possível remover o plugin")?;}plugin_modules_list()
+}
 fn read_status()->Result<Status,String>{
     let dir=directory()?;let file=dir.join("menu-circular.json");normal_file(&file)?;normal_file(&dir.join("state.json"))?;
     let enabled=fs::read(dir.join("state.json")).ok().and_then(|b|serde_json::from_slice::<State>(&b).ok()).unwrap_or_default().enabled;
