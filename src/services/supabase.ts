@@ -1,10 +1,11 @@
-// Layer 4 bridge: Supabase authentication client & session helpers.
+// Layer 4 bridge: Supabase authentication client, OTP verification, admin sector claim, and session helpers.
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 
 export type AuthUser = {
   id: string;
   email: string;
   displayName: string;
+  adminSector?: string;
 };
 
 const rawUrl = (import.meta.env?.VITE_SUPABASE_URL ?? '').trim();
@@ -31,10 +32,21 @@ function mapUser(user: User | null | undefined): AuthUser | null {
       : typeof user.user_metadata?.full_name === 'string'
         ? user.user_metadata.full_name
         : '';
+
+  // Admin-only sector assignment via Supabase app_metadata (only modifiable by server/admin, never client)
+  const appMeta = user.app_metadata ?? {};
+  const rawAdminSector =
+    typeof appMeta.sector === 'string'
+      ? appMeta.sector
+      : appMeta.role === 'gerencia'
+        ? 'gerencia'
+        : undefined;
+
   return {
     id: user.id,
     email: user.email ?? '',
-    displayName: metaName.trim() || (user.email ? user.email.split('@')[0] : '')
+    displayName: metaName.trim() || (user.email ? user.email.split('@')[0] : ''),
+    adminSector: rawAdminSector
   };
 }
 
@@ -44,7 +56,7 @@ export function translateAuthError(message: string): string {
     return 'E-mail ou senha incorretos. Confira os dados e tente novamente.';
   }
   if (lower.includes('email not confirmed')) {
-    return 'Confirme seu e-mail antes de entrar (verifique sua caixa de entrada ou spam).';
+    return 'Confirme seu e-mail antes de entrar (digite o código enviado ou clique no link da caixa de entrada).';
   }
   if (lower.includes('user already registered') || lower.includes('already been registered')) {
     return 'Este e-mail já possui uma conta cadastrada. Tente entrar com sua senha.';
@@ -52,11 +64,14 @@ export function translateAuthError(message: string): string {
   if (lower.includes('password should be at least') || lower.includes('weak password')) {
     return 'A senha deve ter pelo menos 6 caracteres.';
   }
+  if (lower.includes('token has expired') || lower.includes('otp_expired') || lower.includes('invalid token')) {
+    return 'Código inválido ou expirado. Solicite um novo envio e tente novamente.';
+  }
   if (lower.includes('unable to validate email') || lower.includes('invalid email')) {
     return 'Informe um endereço de e-mail válido.';
   }
-  if (lower.includes('rate limit') || lower.includes('too many requests')) {
-    return 'Muitas tentativas em sequência. Aguarde alguns instantes e tente novamente.';
+  if (lower.includes('rate limit') || lower.includes('too many requests') || lower.includes('for security purposes')) {
+    return 'Aguarde alguns segundos antes de solicitar outro e-mail.';
   }
   if (lower.includes('failed to fetch') || lower.includes('network') || lower.includes('fetch')) {
     return 'Sem conexão com o servidor de login. Verifique sua internet ou continue com conta local.';
@@ -130,6 +145,30 @@ export const supabaseService = {
     return { user: mapped, needsConfirmation };
   },
 
+  async verifySignupOtp(email: string, token: string): Promise<AuthUser> {
+    if (!supabase) {
+      throw Error('Serviço de login não configurado neste ambiente.');
+    }
+    const cleanEmail = email.trim();
+    const cleanToken = token.replace(/\s+/g, '');
+    if (!cleanEmail || cleanToken.length < 6) {
+      throw Error('Informe o e-mail e o código de 6 dígitos recebido.');
+    }
+    const { data, error } = await supabase.auth.verifyOtp({
+      email: cleanEmail,
+      token: cleanToken,
+      type: 'signup'
+    });
+    if (error) {
+      throw Error(translateAuthError(error.message));
+    }
+    const mapped = mapUser(data.user ?? data.session?.user);
+    if (!mapped) {
+      throw Error('E-mail confirmado! Agora faça login com sua senha.');
+    }
+    return mapped;
+  },
+
   async resetPassword(email: string): Promise<void> {
     if (!supabase) {
       throw Error('Serviço de login não configurado neste ambiente. Use conta local ou configure o arquivo .env.');
@@ -142,6 +181,39 @@ export const supabaseService = {
     if (error) {
       throw Error(translateAuthError(error.message));
     }
+  },
+
+  async verifyRecoveryAndSetPassword(email: string, token: string, newPassword: string): Promise<AuthUser> {
+    if (!supabase) {
+      throw Error('Serviço de login não configurado neste ambiente.');
+    }
+    const cleanEmail = email.trim();
+    const cleanToken = token.replace(/\s+/g, '');
+    if (!cleanEmail || cleanToken.length < 6) {
+      throw Error('Informe o e-mail e o código de 6 dígitos enviado por e-mail.');
+    }
+    if (newPassword.length < 6) {
+      throw Error('A nova senha deve ter pelo menos 6 caracteres.');
+    }
+    const { data, error } = await supabase.auth.verifyOtp({
+      email: cleanEmail,
+      token: cleanToken,
+      type: 'recovery'
+    });
+    if (error) {
+      throw Error(translateAuthError(error.message));
+    }
+    const { data: updated, error: updateErr } = await supabase.auth.updateUser({
+      password: newPassword
+    });
+    if (updateErr) {
+      throw Error(translateAuthError(updateErr.message));
+    }
+    const mapped = mapUser(updated.user ?? data.user ?? data.session?.user);
+    if (!mapped) {
+      throw Error('Senha alterada com sucesso! Entre com sua nova senha.');
+    }
+    return mapped;
   },
 
   async resendConfirmation(email: string): Promise<void> {

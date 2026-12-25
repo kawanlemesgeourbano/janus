@@ -108,8 +108,22 @@ fn dock_window(window:tauri::WebviewWindow, anchor:String, x:Option<i32>, y:Opti
     let left=area.position.x+margin;let top=area.position.y+margin;
     let right=(area.position.x+area.size.width as i32-size.width as i32-margin).max(left);
     let bottom=(area.position.y+area.size.height as i32-size.height as i32-margin).max(top);
-    let (px,py)=match anchor.as_str(){"top-left"=>(left,top),"bottom-left"=>(left,bottom),"bottom-right"=>(right,bottom),"custom"=>(x.unwrap_or(right).clamp(left,right),y.unwrap_or(top).clamp(top,bottom)),_=>(right,top)};
+    let center_x=(area.position.x+(area.size.width as i32-size.width as i32)/2).clamp(left,right);
+    let (px,py)=match anchor.as_str(){"top-left"=>(left,top),"top-center"=>(center_x,top),"bottom-left"=>(left,bottom),"bottom-right"=>(right,bottom),"custom"=>(x.unwrap_or(right).clamp(left,right),y.unwrap_or(top).clamp(top,bottom)),_=>(right,top)};
     window.set_position(tauri::PhysicalPosition::new(px,py)).map_err(|e|e.to_string())
+}
+
+#[tauri::command]
+fn window_side(window:tauri::WebviewWindow) -> String {
+    let Ok(Some(monitor)) = window.current_monitor().or_else(|_| window.primary_monitor()) else {
+        return "right".into();
+    };
+    let Ok(pos) = window.outer_position() else { return "right".into(); };
+    let Ok(size) = window.outer_size() else { return "right".into(); };
+    let area = monitor.work_area();
+    let win_center = pos.x + (size.width as i32) / 2;
+    let mon_center = area.position.x + (area.size.width as i32) / 2;
+    if win_center < mon_center { "left".into() } else { "right".into() }
 }
 
 fn main() {
@@ -154,6 +168,6 @@ fn main() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load_settings, save_settings, copy_text, paste_text,configure_shortcuts,display_name,set_tracking,dock_window,ai_status,ai_connect,ai_remove,ai_ask,updates::update_status,updates::update_apply,updates::update_check,updates::update_automatic,updates::update_healthy,updates::update_is_probe,fonts::font_plugin_status,fonts::font_plugin_install,fonts::font_plugin_toggle,fonts::font_plugin_remove,fonts::font_file,plugins::plugin_status,plugins::plugin_import,plugins::plugin_install,plugins::plugin_toggle,plugins::plugin_remove,plugins::plugin_modules_list,plugins::plugin_module_save,plugins::plugin_module_toggle,plugins::plugin_module_remove,window_shape::radial_region])
+        .invoke_handler(tauri::generate_handler![load_settings, save_settings, copy_text, paste_text,configure_shortcuts,display_name,set_tracking,dock_window,window_side,ai_status,ai_connect,ai_remove,ai_ask,updates::update_status,updates::update_apply,updates::update_check,updates::update_automatic,updates::update_healthy,updates::update_is_probe,fonts::font_plugin_status,fonts::font_plugin_install,fonts::font_plugin_toggle,fonts::font_plugin_remove,fonts::font_file,plugins::plugin_status,plugins::plugin_import,plugins::plugin_install,plugins::plugin_toggle,plugins::plugin_remove,plugins::plugin_modules_list,plugins::plugin_module_save,plugins::plugin_module_toggle,plugins::plugin_module_remove,window_shape::radial_region])
         .run(context).expect("Não foi possível iniciar o Janus");
 }

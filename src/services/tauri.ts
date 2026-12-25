@@ -18,6 +18,15 @@ export type UpdateStatus = {
 };
 export type FontRecord = { name: string; data: string };
 export type FontPluginStatus = { installed: boolean; enabled: boolean };
+export type ResizeDirection =
+  | 'East'
+  | 'North'
+  | 'NorthEast'
+  | 'NorthWest'
+  | 'South'
+  | 'SouthEast'
+  | 'SouthWest'
+  | 'West';
 
 export const tauriService = {
   isNative,
@@ -39,6 +48,15 @@ export const tauriService = {
   // Window docking & radial hit-test regions
   dockWindow: (anchor: string, x: number | null, y: number | null) =>
     invoke<void>('dock_window', { anchor, x, y }),
+  windowSide: async (): Promise<'left' | 'right'> => {
+    if (!isNative) return 'right';
+    try {
+      const side = await invoke<string>('window_side');
+      return side === 'left' ? 'left' : 'right';
+    } catch {
+      return 'right';
+    }
+  },
   setRadialRegion: (polygons: number[][][] | null) =>
     invoke<void>('radial_region', { polygons }),
 
@@ -99,6 +117,10 @@ export const tauriService = {
   async startDragging() {
     if (!isNative) return;
     await getCurrentWindow().startDragging();
+  },
+  async startResizeDragging(direction: ResizeDirection) {
+    if (!isNative) return;
+    await getCurrentWindow().startResizeDragging(direction).catch(() => {});
   },
   async outerPosition() {
     if (!isNative) return { x: 0, y: 0 };

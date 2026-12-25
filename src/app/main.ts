@@ -58,6 +58,7 @@ import {
   openChat,
   openSearch,
   refreshRadialScale,
+  refreshRadialSide,
   requestCategory,
   setCompact,
   showRadial,
@@ -122,7 +123,7 @@ function setupFreeDragging() {
   document.addEventListener('pointerdown', (e) => {
     if (!tauriService.isNative || e.button !== 0 || e.defaultPrevented) return;
     const target = e.target as HTMLElement;
-    if (target.closest('#dragbar')) return;
+    if (target.closest('#dragbar, .resize-handle')) return;
     const tag = target.tagName.toLowerCase();
     const interactive = Boolean(
       target.closest('button,input,select,textarea,a,summary,[role="switch"],[role="tab"],label')
@@ -229,9 +230,6 @@ async function boot() {
 
   const fontController = createFontController((status) => {
     fontStatus.set(status);
-    if (!status.enabled && get(settingsSection) === 'fonts') {
-      settingsSection.set('general');
-    }
   });
 
   const updaterController = createUpdaterController((status) => updaterStatus.set(status));
@@ -268,7 +266,6 @@ async function boot() {
     props: {
       onPluginOperate: (action, enabled) => void pluginController.operate(action, enabled),
       onPluginImport: (file) => void handleUnifiedPluginImport(file),
-      onFontOperate: (action) => void fontController.operate(action),
       onSelectFont: (role, file) => void fontController.selectFont(role, file),
       onRestoreFont: (role) => void fontController.restoreFont(role),
       onModuleToggle: (id, enabled) => void moduleRegistry.toggleModule(id, enabled),
@@ -386,6 +383,7 @@ async function boot() {
       if (group) await requestCategory(group.name);
     });
     await dockWindow(false);
+    await refreshRadialSide();
     await tauriService.onMoved((p) => {
       if (isMovingProgrammatically()) return;
       window.clearTimeout(moveTimer);
@@ -396,6 +394,7 @@ async function boot() {
             draft.position = { x: p.x, y: p.y };
           }
         });
+        void refreshRadialSide();
       }, 200);
     });
     await tauriService.onScaleChanged(() => refreshRadialScale());

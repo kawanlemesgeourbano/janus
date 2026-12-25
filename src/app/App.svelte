@@ -3,6 +3,7 @@
   import Header from '../components/layout/Header.svelte';
   import Sidebar from '../components/layout/Sidebar.svelte';
   import Workspace from '../components/layout/Workspace.svelte';
+  import ResizeHandles from '../components/layout/ResizeHandles.svelte';
   import Notifications from '../components/feedback/Notifications.svelte';
   import ChatView from '../modules/ai/ChatView.svelte';
   import RadialMenu from '../modules/radial/RadialMenu.svelte';
@@ -33,7 +34,6 @@
   let {
     onPluginOperate,
     onPluginImport,
-    onFontOperate,
     onSelectFont,
     onRestoreFont,
     onModuleToggle,
@@ -44,7 +44,6 @@
   }: {
     onPluginOperate: (action: 'install' | 'toggle' | 'remove', enabled?: boolean) => void;
     onPluginImport: (file: File) => void;
-    onFontOperate: (action: 'install' | 'toggle' | 'remove') => void;
     onSelectFont: (role: FontRole, file: File) => void;
     onRestoreFont: (role: FontRole) => void;
     onModuleToggle: (id: string, enabled: boolean) => void;
@@ -110,11 +109,18 @@
   }
 </script>
 
-<!-- White-key SVG filter for GI logo transparency -->
+<!-- White-key SVG filters for GI logo transparency in light & dark themes -->
 <svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none;">
   <defs>
     <filter id="janus-white-key" color-interpolation-filters="sRGB">
       <feColorMatrix type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 -4 -4 -4 0 11.6" />
+      <feComposite in2="SourceAlpha" operator="in" />
+    </filter>
+    <filter id="janus-white-key-dark" color-interpolation-filters="sRGB">
+      <feColorMatrix
+        type="matrix"
+        values="0.55 0 0 0 0.42  0 0.62 0 0 0.56  0 0 0.65 0 0.68  -4 -4 -4 0 11.5"
+      />
       <feComposite in2="SourceAlpha" operator="in" />
     </filter>
   </defs>
@@ -153,7 +159,6 @@
         <Workspace
           {onPluginOperate}
           {onPluginImport}
-          {onFontOperate}
           {onModuleToggle}
           {onModuleRemove}
         />
@@ -163,6 +168,7 @@
     {#if $onboardingStage === 'done'}
       <RadialMenu />
     {/if}
+    <ResizeHandles />
     <Notifications />
   </main>
 

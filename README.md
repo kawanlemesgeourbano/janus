@@ -4,25 +4,25 @@ Assistente portátil para Windows: consulta de divergências e parâmetros, atal
 
 ## Baixar Janus
 
-[**⬇ Baixar Janus para Windows — portátil (.zip)**](https://github.com/kawanlemesgeourbano/janus/releases/download/v2.0a.1/Janus-Windows-portatil.zip)
+[**⬇ Baixar Janus para Windows — portátil (.zip)**](https://github.com/kawanlemesgeourbano/janus/releases/download/v2.0a.2/Janus-Windows-portatil.zip)
 
 Extraia o ZIP em uma pasta onde você possa salvar arquivos e abra **Janus.exe**. Sem instalador e sem execução como administrador. Windows de 64 bits com Microsoft Edge WebView2 disponível. Os arquivos de licença e avisos ficam ocultos para manter apenas `Janus.exe` visível.
 
 O programa começa sem projetos cadastrados. Quem usa 1.0a precisa fechar o Janus e substituir o executável uma vez. Os dados locais são mantidos automaticamente em `%LOCALAPPDATA%\Janus\dados` (sem precisar de administrador). Depois, o atualizador verifica novas versões ao abrir, baixa o pacote assinado e aplica ao fechar. Aguarde alguns segundos antes de abrir novamente.
 
-[Detalhes do download e verificação SHA-256](https://github.com/kawanlemesgeourbano/janus/releases/tag/v2.0a.1). Esta é uma versão alpha.
+[Detalhes do download e verificação SHA-256](https://github.com/kawanlemesgeourbano/janus/releases/tag/v2.0a.2). Esta é uma versão alpha.
 
 ## Painel clássico
 
 <img src="docs/images/painel-classico.png" alt="Painel clássico do Janus com controles de Plugins e configurações no topo" width="330">
 
-Interface reconstruída em Svelte 5 em 4 camadas com **tela de abertura animada** (escolha entre **Conta online via Supabase** com cadastro/recuperação de senha ou **Conta local**), **tela inicial de preferências** com menus expansíveis de **Aparência** (*Tema escuro*, *Cantos arredondados*, *Opacidade* e fonte **JetBrains Mono** ou **Clássica Segoe UI**) e **Janela** (*Painel fixado* e posição livre lembrada automaticamente onde você deixar).
+Interface reconstruída em Svelte 5 em 4 camadas com **tela de abertura coreografada** (animação do Janus que sobe para revelar **Conta online via Supabase** com código de confirmação/recuperação em 6 dígitos ou **Conta local**), **tela inicial de preferências** com 3 setores selecionáveis (**Controle de Qualidade**, **Produção** e **Atendimento Externo**; **Gerência** atribuída via administrador no Supabase), aba dedicada **Aparência** (*Tema escuro* com logos ajustados, *Cantos arredondados*, *Opacidade* e **Fontes nativas** — *JetBrains Mono*, *Clássica Segoe UI* e arquivos TTF/OTF/WOFF/WOFF2) e **Janela** com **3 slots de posição**, *Onde eu deixar*, *Em cima centralizado* e redimensionamento amplo por todos os 4 lados e cantos.
 
-O chat com o Janus lê automaticamente o arquivo de divergências, parâmetros, orientações por categoria, trechos relevantes do PDF e o setor ativo (**Produção**, **Controle de Qualidade**, **Atendimento Externo** ou **Gerência**) assim que qualquer chave de IA (Gemini, OpenAI, Claude ou API compatível) é conectada.
+O chat com o Janus lê automaticamente o arquivo de divergências, parâmetros, orientações por categoria, trechos relevantes do PDF e o setor ativo assim que qualquer chave de IA (Gemini, OpenAI, Claude ou API compatível) é conectada.
 
-O Janus conta com controles de janela no padrão desktop (`Fixar | Minimizar · Maximizar · Fechar`), novas animações de estado e sons sintetizados, sistema modular declarativo em **Plugins+** e **Menu circular** com abertura/fechamento automático no hover, profundidade nos setores e aba de Divergências adaptada.
+O Janus conta com controles de janela no padrão desktop (`Fixar | Minimizar · Maximizar · Fechar`), novas animações de estado e sons sintetizados, sistema modular declarativo em **Plugins+** e **Menu circular** sem serrilhado, com orientação automática esquerda/direita conforme a posição na tela, entrada/saída fluida e interfaces circulares dedicadas.
 
-## Fontes · plugin opcional
+## Fontes · configuração nativa em Aparência
 
 <img src="docs/images/fontes.png" alt="Aba Fontes com seletores para título, subtítulo e texto corrido" width="300">
 

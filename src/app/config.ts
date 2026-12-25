@@ -2,7 +2,7 @@
 import { validProject, mergeProjects } from '../models/project-ui.mjs';
 import { welcomeText } from '../models/interaction-model.mjs';
 
-export const APP_VERSION = '2.0a.1';
+export const APP_VERSION = '2.0a.2';
 export const STORAGE_PREFS_KEY = 'janus.preferences';
 
 export type CornerMode = 'rounded' | 'square';
@@ -27,16 +27,23 @@ export const FONT_PRESETS: { id: FontPreset; label: string; detail: string; fami
   }
 ];
 
-export const SECTORS: { id: Exclude<SectorId, ''>; label: string }[] = [
-  { id: 'producao', label: 'Produção' },
+export const SELF_SELECTABLE_SECTORS: { id: Exclude<SectorId, '' | 'gerencia'>; label: string }[] = [
   { id: 'controle-qualidade', label: 'Controle de Qualidade' },
-  { id: 'atendimento-externo', label: 'Atendimento Externo' },
+  { id: 'producao', label: 'Produção' },
+  { id: 'atendimento-externo', label: 'Atendimento Externo' }
+];
+
+export const SECTORS: { id: Exclude<SectorId, ''>; label: string }[] = [
+  ...SELF_SELECTABLE_SECTORS,
   { id: 'gerencia', label: 'Gerência' }
 ];
 const VALID_SECTORS = new Set<string>(['', ...SECTORS.map((s) => s.id)]);
 
+export type PositionPoint = { x: number; y: number };
+export type PositionSlots = [PositionPoint | null, PositionPoint | null, PositionPoint | null];
+
 export type PageId = 'divergences' | 'parameters' | 'plugins' | `module:${string}`;
-export type SettingsSection = 'general' | 'window' | 'shortcuts' | 'agent' | 'fonts';
+export type SettingsSection = 'general' | 'appearance' | 'window' | 'shortcuts' | 'agent';
 export type ActiveModal =
   | null
   | 'settings'
@@ -69,8 +76,9 @@ export type Prefs = {
   theme: ThemeMode;
   fontPreset: FontPreset;
   anchor: string;
-  position?: { x: number; y: number };
-  lastPosition?: { x: number; y: number };
+  position?: PositionPoint;
+  lastPosition?: PositionPoint;
+  positionSlots: PositionSlots;
   radialCompact?: boolean;
   geminiModel: string;
   autoGreeting: boolean;
@@ -99,7 +107,7 @@ export type Prefs = {
 export const EMPTY_PROJECT: City = { id: '', name: 'Nenhum projeto', source: '', items: [] };
 
 export const DEFAULT_PREFS: Prefs = {
-  settingsVersion: 16,
+  settingsVersion: 17,
   showHelp: true,
   autoGreeting: true,
   showDivergences: true,
@@ -113,6 +121,7 @@ export const DEFAULT_PREFS: Prefs = {
   theme: 'light',
   fontPreset: 'jetbrains',
   anchor: 'custom',
+  positionSlots: [null, null, null],
   smartTransparency: true,
   corners: 'rounded',
   customCities: [],
@@ -129,6 +138,18 @@ export const DEFAULT_PREFS: Prefs = {
   shortcuts: true,
   prefix: 'Control+Shift'
 };
+
+const VALID_ANCHORS = new Set([
+  'custom',
+  'top-center',
+  'slot-1',
+  'slot-2',
+  'slot-3',
+  'top-right',
+  'top-left',
+  'bottom-left',
+  'bottom-right'
+]);
 
 export function sanitizePrefs(saved: unknown, baseCatalog: City[]): { prefs: Prefs; mergedCatalog: City[] } {
   const next: Prefs = structuredClone(DEFAULT_PREFS);
@@ -165,11 +186,17 @@ export function sanitizePrefs(saved: unknown, baseCatalog: City[]): { prefs: Pre
   if (s.fontPreset === 'jetbrains' || s.fontPreset === 'classic') {
     next.fontPreset = s.fontPreset;
   }
-  if (typeof s.anchor === 'string' && ['top-right', 'top-left', 'bottom-left', 'bottom-right', 'custom'].includes(s.anchor)) {
+  if (typeof s.anchor === 'string' && VALID_ANCHORS.has(s.anchor)) {
     next.anchor = s.anchor;
   }
   if (Number.isFinite(s.position?.x) && Number.isFinite(s.position?.y)) next.position = s.position;
   if (Number.isFinite(s.lastPosition?.x) && Number.isFinite(s.lastPosition?.y)) next.lastPosition = s.lastPosition;
+  if (Array.isArray(s.positionSlots)) {
+    next.positionSlots = [0, 1, 2].map((i) => {
+      const slot = s.positionSlots?.[i];
+      return slot && Number.isFinite(slot.x) && Number.isFinite(slot.y) ? { x: Math.round(slot.x), y: Math.round(slot.y) } : null;
+    }) as PositionSlots;
+  }
   if (typeof s.geminiModel === 'string') next.geminiModel = s.geminiModel;
   if (
     s.welcomeCache &&

@@ -103,6 +103,13 @@
   object-fit: contain;
   opacity: var(--opacity);
   cursor: pointer;
+  transition: filter 0.22s ease;
+}
+
+[data-theme='dark'] .brand canvas {
+  filter: brightness(1.42) contrast(1.08) saturate(1.18)
+    drop-shadow(0 0 1px rgba(215, 236, 255, 0.65))
+    drop-shadow(0 2px 10px rgba(105, 166, 207, 0.36));
 }
 
 /* When mascot is hidden, brand remains dead-center with comfortable prominence */
@@ -970,7 +977,7 @@
   font-size: 11px;
   font-weight: 600;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-ink);
   padding: 7px 12px;
   border-radius: var(--radius-sm);
   cursor: pointer;
@@ -1038,6 +1045,11 @@ footer.app-footer {
   opacity: var(--opacity);
   user-select: none;
   pointer-events: none;
+  transition: filter 0.22s ease;
+}
+
+[data-theme='dark'] .gi-logo {
+  filter: url(#janus-white-key-dark) drop-shadow(0 0 5px rgba(130, 196, 240, 0.34));
 }
 
 .release-button {
@@ -1233,7 +1245,7 @@ footer.app-footer {
 
 .shortcut-reference {
   margin: 12px 0 0;
-  border-top: 1px solid #dfe4dc;
+  border-top: 1px solid var(--border-subtle);
   padding-top: 6px;
 }
 
@@ -1249,7 +1261,7 @@ footer.app-footer {
   margin: 0;
   color: var(--accent);
   font-size: 9.5px;
-  background: #e9eeeb;
+  background: var(--surface-chip);
   padding: 3px 6px;
   border-radius: var(--radius-xs);
 }

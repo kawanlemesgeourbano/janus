@@ -5,11 +5,11 @@
   import { agentLabel } from '../../models/interaction-model.mjs';
   import { computeRadialFrame, RADIAL_ICONS, type RadialMode } from './radial';
   import {
-    activeModal,
     compact,
     connectedAgent,
     pickerState,
     prefs,
+    radialAutoSide,
     radialLayout,
     radialPicker,
     radialRoute,
@@ -27,12 +27,19 @@
   } from '../../app/navigation';
 
   let hoveredIndex = $state<number | null>(null);
+  // Keep expanded Win32 hit-region briefly while closing so petals glide smoothly behind the hub without clipping.
+  let closingRegionHold = $state(false);
+  let closeHoldTimer = 0;
+  let prevMode = $state<RadialMode>('compact');
 
   let mode = $derived<RadialMode>(
     $radialPicker ? 'picker' : $compact ? 'compact' : $radialRoute !== 'home' ? 'workspace' : 'home'
   );
 
-  let leftSide = $derived($prefs.anchor.endsWith('left'));
+  let isDark = $derived($prefs.theme === 'dark');
+
+  // Automatically orient fan away from whichever side of the screen the Janus window sits on!
+  let leftSide = $derived($radialAutoSide === 'left');
 
   let pageInfo = $derived(
     $radialPicker ? pickerPage($pickerState.items.length, $pickerState.index) : null
@@ -46,6 +53,8 @@
         }))
       : []
   );
+
+  let homeSlots = $derived($radialLayout ? $radialLayout.slots : []);
 
   let petalItems = $derived(
     mode === 'picker'
@@ -61,8 +70,8 @@
             }
           }
         }))
-      : mode === 'home' && $radialLayout
-        ? $radialLayout.slots.map((slot) => ({
+      : (mode === 'home' || mode === 'compact') && $radialLayout
+        ? homeSlots.map((slot) => ({
             key: slot.action,
             title: slot.action === 'agent' ? ($connectedAgent ? agentLabel($connectedAgent) : 'Agente IA') : slot.label,
             icon: slot.icon,
@@ -77,7 +86,25 @@
         : []
   );
 
-  let frame = $derived(computeRadialFrame(mode, leftSide, petalItems.length));
+  let fanVisible = $derived(mode === 'home' || mode === 'picker');
+
+  let frame = $derived(computeRadialFrame(mode, leftSide, petalItems.length, closingRegionHold));
+
+  // Track home -> compact transitions to keep Win32 hit region alive for 260ms during the fluid fold animation
+  $effect(() => {
+    const next = mode;
+    if (prevMode === 'home' && next === 'compact') {
+      window.clearTimeout(closeHoldTimer);
+      closingRegionHold = true;
+      closeHoldTimer = window.setTimeout(() => {
+        closingRegionHold = false;
+      }, 270);
+    } else if (next !== 'compact') {
+      window.clearTimeout(closeHoldTimer);
+      closingRegionHold = false;
+    }
+    prevMode = next;
+  });
 
   // Sync window size & native hit-test polygons reactively whenever geometry changes
   $effect(() => {
@@ -102,6 +129,7 @@
   }
 
   onDestroy(() => {
+    window.clearTimeout(closeHoldTimer);
     hoveredIndex = null;
   });
 </script>
@@ -110,8 +138,9 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <section
     id="radial-root"
-    class="radial-surface"
+    class={['radial-surface', fanVisible ? 'fan-open' : 'fan-closed', leftSide ? 'side-left' : 'side-right']}
     data-mode={mode}
+    data-side={leftSide ? 'left' : 'right'}
     aria-label={mode === 'compact'
       ? 'Janus circular recolhido'
       : mode === 'picker'
@@ -121,67 +150,101 @@
     onmouseenter={handleSurfaceEnter}
     onmouseleave={handleSurfaceLeave}
   >
-    <!-- Layered SVG petal fan with sculptural depth and hover elevation -->
-    {#if frame.petals.length > 0}
+    <!-- Layered SVG petal fan with geometricPrecision anti-aliasing and fluid spring open/close -->
+    {#if frame.petals.length > 0 && mode !== 'workspace'}
       <svg
         class="radial-shapes"
         viewBox={`0 0 ${frame.geometry.width} ${frame.geometry.height}`}
+        shape-rendering="geometricPrecision"
         aria-hidden="true"
       >
         <defs>
-          <filter id="radial-petal-shadow" x="-18%" y="-18%" width="136%" height="142%">
-            <feDropShadow dx="0" dy="4" stdDeviation="4.5" flood-color="#152c3d" flood-opacity="0.16" />
+          <filter id="radial-petal-shadow" x="-22%" y="-22%" width="144%" height="148%">
+            <feDropShadow
+              dx="0"
+              dy="4"
+              stdDeviation="4.5"
+              flood-color={isDark ? '#03080e' : '#152c3d'}
+              flood-opacity={isDark ? '0.42' : '0.16'}
+            />
           </filter>
-          <filter id="radial-petal-shadow-active" x="-20%" y="-20%" width="140%" height="146%">
-            <feDropShadow dx="0" dy="7" stdDeviation="6.5" flood-color="#152c3d" flood-opacity="0.25" />
+          <filter id="radial-petal-shadow-active" x="-24%" y="-24%" width="148%" height="152%">
+            <feDropShadow
+              dx="0"
+              dy="7"
+              stdDeviation="6.5"
+              flood-color={isDark ? '#03080e' : '#152c3d'}
+              flood-opacity={isDark ? '0.56' : '0.26'}
+            />
           </filter>
           <linearGradient id="radial-paper-depth" x1="0" y1="0" x2="0.85" y2="1">
-            <stop offset="0%" stop-color="#fbfaf4" />
-            <stop offset="52%" stop-color={$radialLayout.palette.paper} />
-            <stop offset="100%" stop-color="#dde1d8" />
+            {#if isDark}
+              <stop offset="0%" stop-color="#283647" />
+              <stop offset="54%" stop-color="#1e2936" />
+              <stop offset="100%" stop-color="#17202b" />
+            {:else}
+              <stop offset="0%" stop-color="#fbfaf4" />
+              <stop offset="52%" stop-color={$radialLayout.palette.paper} />
+              <stop offset="100%" stop-color="#dde1d8" />
+            {/if}
           </linearGradient>
           <linearGradient id="radial-paper-hover" x1="0" y1="0" x2="0.85" y2="1">
-            <stop offset="0%" stop-color="#f3f8fb" />
-            <stop offset="55%" stop-color="#ddeaf1" />
-            <stop offset="100%" stop-color="#c9dce6" />
+            {#if isDark}
+              <stop offset="0%" stop-color="#354b62" />
+              <stop offset="55%" stop-color="#283b4e" />
+              <stop offset="100%" stop-color="#1f2f3f" />
+            {:else}
+              <stop offset="0%" stop-color="#f3f8fb" />
+              <stop offset="55%" stop-color="#ddeaf1" />
+              <stop offset="100%" stop-color="#c9dce6" />
+            {/if}
           </linearGradient>
           <linearGradient id="radial-rim-gloss" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.85" />
-            <stop offset="100%" stop-color="#5d7b8e" stop-opacity="0.48" />
+            {#if isDark}
+              <stop offset="0%" stop-color="#9ad0f5" stop-opacity="0.44" />
+              <stop offset="100%" stop-color="#38526a" stop-opacity="0.35" />
+            {:else}
+              <stop offset="0%" stop-color="#ffffff" stop-opacity="0.88" />
+              <stop offset="100%" stop-color="#5d7b8e" stop-opacity="0.48" />
+            {/if}
           </linearGradient>
         </defs>
 
         {#each frame.petals as petal, index (petalItems[index]?.key ?? index)}
-          {@const active = hoveredIndex === index || Boolean(petalItems[index]?.selected)}
+          {@const active = fanVisible && (hoveredIndex === index || Boolean(petalItems[index]?.selected))}
+          {@const count = frame.petals.length}
+          {@const foldDeg = (leftSide ? -1 : 1) * (14 - index * 3)}
           <g
-            class={['radial-sector-group', active && 'active']}
-            style={`transform-origin:${frame.geometry.cx}px ${frame.geometry.cy}px;animation-delay:${index * 28}ms;`}
+            class={['radial-sector-group', active && 'active', fanVisible ? 'is-open' : 'is-closed']}
+            style={`transform-origin:${frame.geometry.cx}px ${frame.geometry.cy}px;--i:${index};--rev:${Math.max(0, count - 1 - index)};--fold-deg:${foldDeg}deg;`}
           >
             <path
               d={petal.path}
               class={['radial-sector-base', active && 'selected']}
               filter={active ? 'url(#radial-petal-shadow-active)' : 'url(#radial-petal-shadow)'}
             />
-            <path
-              d={petal.path}
-              class="radial-sector-bevel"
-            />
+            <path d={petal.path} class="radial-sector-bevel" />
           </g>
         {/each}
       </svg>
 
       {#each frame.petals as petal, index (petalItems[index]?.key ?? index)}
         {@const item = petalItems[index]}
+        {@const count = frame.petals.length}
+        {@const foldDeg = (leftSide ? -1 : 1) * (14 - index * 3)}
         {#if item}
           <button
             type="button"
-            class={['radial-petal', (hoveredIndex === index || item.selected) && 'hovered']}
+            class={['radial-petal', fanVisible ? 'is-open' : 'is-closed', (hoveredIndex === index || item.selected) && 'hovered']}
             data-radial-index={index}
             aria-label={item.title}
+            aria-hidden={!fanVisible}
+            tabindex={fanVisible ? 0 : -1}
             aria-pressed={mode === 'picker' ? item.selected : undefined}
-            style={`left:${petal.x}px;top:${petal.y}px;width:${petal.w}px;height:${petal.h}px;clip-path:${petal.clipPath};transform-origin:${petal.originX}px ${petal.originY}px;animation-delay:${index * 28}ms;`}
+            style={`left:${petal.x}px;top:${petal.y}px;width:${petal.w}px;height:${petal.h}px;clip-path:${petal.clipPath};transform-origin:${petal.originX}px ${petal.originY}px;--i:${index};--rev:${Math.max(0, count - 1 - index)};--fold-deg:${foldDeg}deg;`}
             onclick={item.onClick}
             onpointerenter={() => {
+              if (!fanVisible) return;
               hoveredIndex = index;
               handleSurfaceEnter();
               item.onFocus?.();
@@ -190,6 +253,7 @@
               if (hoveredIndex === index) hoveredIndex = null;
             }}
             onfocus={() => {
+              if (!fanVisible) return;
               hoveredIndex = index;
               item.onFocus?.();
             }}
@@ -215,23 +279,43 @@
       {/each}
     {/if}
 
-    <!-- Sculpted Circular Hub (hover opens/closes automatically; no toggle button) -->
+    <!-- Sculpted Circular Hub (hover opens/closes automatically; smooth glow on opening side) -->
     <div
-      class={['radial-hub', mode === 'compact' && 'hub-compact', mode === 'home' && 'hub-open']}
+      class={['radial-hub', mode === 'compact' && 'hub-compact', mode === 'home' && 'hub-open', mode === 'workspace' && 'hub-workspace']}
       style={`left:${frame.geometry.cx - frame.geometry.hub}px;top:${frame.geometry.cy - frame.geometry.hub}px;width:${frame.geometry.hub * 2}px;height:${frame.geometry.hub * 2}px;`}
       onmouseenter={handleSurfaceEnter}
     >
       <span class="radial-hub-ring" aria-hidden="true"></span>
 
       {#if mode === 'workspace'}
-        <button
-          type="button"
-          class="radial-home"
-          aria-label="Voltar ao menu circular"
-          onclick={() => void radialAction('home')}
-        >
-          ← Voltar
-        </button>
+        <nav class="radial-workspace-dock" aria-label="Navegação rápida circular">
+          <button
+            type="button"
+            class="radial-dock-btn radial-dock-home"
+            title="Voltar ao leque circular"
+            aria-label="Voltar ao menu circular"
+            onclick={() => void radialAction('home')}
+          >
+            ← Menu
+          </button>
+          {#each homeSlots as slot (slot.action)}
+            <button
+              type="button"
+              class={['radial-dock-btn', $radialRoute === slot.action && 'active']}
+              title={slot.action === 'agent' ? ($connectedAgent ? agentLabel($connectedAgent) : 'Agente IA') : slot.label}
+              aria-label={slot.label}
+              aria-current={$radialRoute === slot.action ? 'page' : undefined}
+              onclick={() => {
+                reactMascot('happy', 'navigate');
+                void radialAction(slot.action);
+              }}
+            >
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                {@html RADIAL_ICONS[slot.icon] || RADIAL_ICONS.plugins}
+              </svg>
+            </button>
+          {/each}
+        </nav>
       {:else if mode === 'picker' && pageInfo}
         <div class="radial-preview">
           <div class="radial-preview-top">

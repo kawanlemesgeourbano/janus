@@ -103,6 +103,7 @@ export const radialLayout = writable<Layout | null>(null);
 export const radialShown = writable(false);
 export const radialPicker = writable(false);
 export const radialRoute = writable('home');
+export const radialAutoSide = writable<'left' | 'right'>('right');
 
 // Modal payloads
 export const projectEditorMode = writable<{ edit: boolean }>({ edit: false });
@@ -317,6 +318,15 @@ export function completeSupabaseAuth(user: AuthUser) {
     if (!p.name && user.displayName) {
       p.name = user.displayName.slice(0, 100);
     }
+    if (
+      user.adminSector === 'gerencia' ||
+      user.adminSector === 'producao' ||
+      user.adminSector === 'controle-qualidade' ||
+      user.adminSector === 'atendimento-externo'
+    ) {
+      p.sector = user.adminSector;
+      p.sectorChosen = true;
+    }
   });
   onboardingStage.set(alreadyOnboarded ? 'done' : 'preferences');
   reactMascot('celebrate', 'connected');
@@ -324,9 +334,11 @@ export function completeSupabaseAuth(user: AuthUser) {
 }
 
 export function completeOnboardingPreferences(sector: SectorId) {
-  const label = SECTORS.find((s) => s.id === sector)?.label ?? '';
+  const currentAdminSector = get(authUser)?.adminSector;
+  const finalSector = currentAdminSector === 'gerencia' ? 'gerencia' : sector;
+  const label = SECTORS.find((s) => s.id === finalSector)?.label ?? '';
   updatePrefs((p) => {
-    p.sector = sector;
+    p.sector = finalSector;
     p.sectorChosen = true;
     p.onboardingCompleted = true;
   });

@@ -7,7 +7,13 @@
   import { connectAiAgent, disconnectAiAgent, PROVIDER_DEFAULTS, providerFormatHelp } from '../ai/ai';
   import { agentLabel } from '../../models/interaction-model.mjs';
   import { tauriService } from '../../services/tauri';
-  import { FONT_PRESETS, SECTORS, type FontPreset, type SectorId, type SettingsSection } from '../../app/config';
+  import {
+    FONT_PRESETS,
+    SELF_SELECTABLE_SECTORS,
+    type FontPreset,
+    type SectorId,
+    type SettingsSection
+  } from '../../app/config';
   import {
     activeModal,
     activePage,
@@ -16,7 +22,6 @@
     authUser,
     configureAppShortcuts,
     connectedAgent,
-    fontStatus,
     notify,
     openLoginScreen,
     openPreferencesOnboarding,
@@ -36,14 +41,17 @@
     updaterStatus
   } from '../../app/state';
   import {
+    clearPositionSlot,
     closeChat,
     dockWindow,
     openChat,
     rebuildRadialSide,
+    savePositionSlot,
     setCompact,
     showPage,
     showRadial,
-    syncRadialAgentName
+    syncRadialAgentName,
+    usePositionSlot
   } from '../../app/navigation';
 
   let {
@@ -66,6 +74,7 @@
   let agentModel = $state('gemini-flash-latest');
 
   let open = $derived($activeModal === 'settings');
+  let isAdminGerencia = $derived($authUser?.adminSector === 'gerencia');
 
   $effect(() => {
     if (open) {
@@ -87,9 +96,7 @@
   }
 
   function handleSectionKeydown(e: KeyboardEvent, current: SettingsSection) {
-    const visible: SettingsSection[] = $fontStatus.enabled
-      ? ['general', 'window', 'shortcuts', 'agent', 'fonts']
-      : ['general', 'window', 'shortcuts', 'agent'];
+    const visible: SettingsSection[] = ['general', 'appearance', 'window', 'shortcuts', 'agent'];
     const idx = visible.indexOf(current);
     let next = idx;
     if (e.key === 'ArrowRight') next = (idx + 1) % visible.length;
@@ -123,20 +130,6 @@
     });
     await rebuildRadialSide();
     await dockWindow(true);
-  }
-
-  async function handleRememberPosition() {
-    if (!tauriService.isNative) {
-      notify('Disponível no aplicativo Windows.');
-      return;
-    }
-    const p = await tauriService.outerPosition();
-    updatePrefs((d) => {
-      d.position = { x: p.x, y: p.y };
-      d.anchor = 'custom';
-    });
-    reactMascot('proud', 'pin');
-    notify('Posição atual guardada.');
   }
 
   async function handleConnectAi() {
@@ -195,17 +188,17 @@
   title="Configurações"
   subtitle="As preferências são salvas automaticamente."
   closeLabel="Fechar configurações"
-  maxWidth="460px"
+  maxWidth="480px"
   onclose={closeModal}
 >
   {#snippet headerExtra()}
     <div class="settings-nav" role="tablist" aria-label="Grupos de configurações" style="padding:10px 0 0;border:0;">
       {#each [
         ['general', 'Geral'],
+        ['appearance', 'Aparência'],
         ['window', 'Janela'],
         ['shortcuts', 'Atalhos'],
-        ['agent', $connectedAgent ? agentLabel($connectedAgent) : 'Agente IA'],
-        ...($fontStatus.enabled ? [['fonts', 'Fontes']] : [])
+        ['agent', $connectedAgent ? agentLabel($connectedAgent) : 'Agente IA']
       ] as [id, label] (id)}
         <button
           id={`settings-${id}-tab`}
@@ -224,6 +217,63 @@
 
   <div style="display:flex;flex-direction:column;gap:10px;">
     {#if $settingsSection === 'general'}
+      <Card title="Conta e acesso">
+        <p class="small" style="margin:0 0 8px;">
+          {#if $authUser}
+            Conectado via Supabase: <strong>{$authUser.email}</strong>
+          {:else}
+            Usando <strong>conta local</strong> neste computador.
+          {/if}
+        </p>
+        <div class="position-buttons">
+          {#if $authUser}
+            <Button variant="secondary" onclick={() => void signOutAccount()}>Sair da conta</Button>
+          {:else}
+            <Button variant="secondary" onclick={openLoginScreen}>Fazer login (Supabase)</Button>
+          {/if}
+          <Button variant="secondary" onclick={openPreferencesOnboarding}>Preferências iniciais</Button>
+        </div>
+      </Card>
+
+      <Card title="Perfil e setor">
+        <label class="field-label" style="margin-top:2px;" for="user-name">NOME DE EXIBIÇÃO</label>
+        <input
+          id="user-name"
+          maxlength="100"
+          placeholder="Usar nome do Windows"
+          value={$prefs.name}
+          oninput={(e) =>
+            updatePrefs((p) => {
+              p.name = (e.currentTarget as HTMLInputElement).value;
+            })}
+        />
+        <p class="small">
+          {$systemName
+            ? `Nome do Windows: ${$systemName}`
+            : 'O Windows não informou um nome de exibição. Você pode preencher acima.'}
+        </p>
+
+        <label class="field-label" style="margin-top:10px;" for="settings-sector">SETOR DE ATUAÇÃO</label>
+        {#if isAdminGerencia}
+          <div class="admin-sector-badge" role="status">
+            <strong>Gerência</strong>
+            <span>Atribuído pelo administrador via Supabase</span>
+          </div>
+        {:else}
+          <select
+            id="settings-sector"
+            aria-label="Setor de atuação"
+            value={$prefs.sector === 'gerencia' ? '' : $prefs.sector}
+            onchange={(e) => setSector((e.currentTarget as HTMLSelectElement).value as SectorId)}
+          >
+            <option value="">Não definido</option>
+            {#each SELF_SELECTABLE_SECTORS as sector (sector.id)}
+              <option value={sector.id}>{sector.label}</option>
+            {/each}
+          </select>
+        {/if}
+      </Card>
+
       <Card title="Menus do painel" description="Escolha o que aparece no Janus. Os atalhos continuam disponíveis.">
         <label class="toggle">
           <span>
@@ -314,56 +364,6 @@
         </label>
       </Card>
 
-      <Card title="Conta e acesso">
-        <p class="small" style="margin:0 0 8px;">
-          {#if $authUser}
-            Conectado via Supabase: <strong>{$authUser.email}</strong>
-          {:else}
-            Usando <strong>conta local</strong> neste computador.
-          {/if}
-        </p>
-        <div class="position-buttons">
-          {#if $authUser}
-            <Button variant="secondary" onclick={() => void signOutAccount()}>Sair da conta</Button>
-          {:else}
-            <Button variant="secondary" onclick={openLoginScreen}>Fazer login (Supabase)</Button>
-          {/if}
-          <Button variant="secondary" onclick={openPreferencesOnboarding}>Preferências iniciais</Button>
-        </div>
-      </Card>
-
-      <Card title="Perfil e setor">
-        <label class="field-label" style="margin-top:2px;" for="user-name">NOME DE EXIBIÇÃO</label>
-        <input
-          id="user-name"
-          maxlength="100"
-          placeholder="Usar nome do Windows"
-          value={$prefs.name}
-          oninput={(e) =>
-            updatePrefs((p) => {
-              p.name = (e.currentTarget as HTMLInputElement).value;
-            })}
-        />
-        <p class="small">
-          {$systemName
-            ? `Nome do Windows: ${$systemName}`
-            : 'O Windows não informou um nome de exibição. Você pode preencher acima.'}
-        </p>
-
-        <label class="field-label" style="margin-top:10px;" for="settings-sector">SETOR DE ATUAÇÃO</label>
-        <select
-          id="settings-sector"
-          aria-label="Setor de atuação"
-          value={$prefs.sector}
-          onchange={(e) => setSector((e.currentTarget as HTMLSelectElement).value as SectorId)}
-        >
-          <option value="">Não definido</option>
-          {#each SECTORS as sector (sector.id)}
-            <option value={sector.id}>{sector.label}</option>
-          {/each}
-        </select>
-      </Card>
-
       <Card title="Atualizações">
         <label class="toggle">
           <span><strong>Verificar e baixar ao abrir</strong></span>
@@ -390,58 +390,8 @@
           {/if}
         </div>
       </Card>
-    {:else if $settingsSection === 'window'}
-      <Card title="Posição da janela" description="Por padrão o Janus fica exatamente onde você deixar. Se preferir, ajuste para um canto fixo.">
-        <label class="field-label" style="margin-top:4px;" for="anchor">ONDE FICAR</label>
-        <select
-          id="anchor"
-          value={$prefs.anchor}
-          onchange={(e) => void handleAnchorChange((e.currentTarget as HTMLSelectElement).value)}
-        >
-          <option value="custom">Onde eu deixar (padrão · livre)</option>
-          <option value="top-right">Canto superior direito</option>
-          <option value="top-left">Canto superior esquerdo</option>
-          <option value="bottom-right">Canto inferior direito</option>
-          <option value="bottom-left">Canto inferior esquerdo</option>
-        </select>
-        <div class="position-buttons">
-          <Button variant="secondary" onclick={() => void handleRememberPosition()}>Guardar posição atual</Button>
-          <Button variant="secondary" onclick={() => void dockWindow(true)}>Voltar à posição salva</Button>
-        </div>
-      </Card>
-
-      <Card title="Comportamento">
-        <label class="toggle">
-          <span>
-            <strong>Fixar painel</strong>
-            <small>Manter sobre as outras janelas.</small>
-          </span>
-          <input
-            type="checkbox"
-            checked={$prefs.pinned}
-            onchange={(e) => void togglePinnedPref((e.currentTarget as HTMLInputElement).checked)}
-          />
-        </label>
-        <label class="toggle">
-          <span>
-            <strong>Recolher automaticamente</strong>
-            <small>Voltar à barra compacta ao sair com o mouse. Desative para manter aberto.</small>
-          </span>
-          <input
-            type="checkbox"
-            checked={$prefs.hover}
-            onchange={(e) => {
-              const checked = (e.currentTarget as HTMLInputElement).checked;
-              updatePrefs((p) => {
-                p.hover = checked;
-              });
-              if (!checked && !$radialShown) void setCompact(false);
-            }}
-          />
-        </label>
-      </Card>
-
-      <Card title="Aparência">
+    {:else if $settingsSection === 'appearance'}
+      <Card title="Tema e formato">
         <label class="toggle">
           <span>
             <strong>Tema escuro</strong>
@@ -469,7 +419,7 @@
         <label class="toggle">
           <span>
             <strong>Transparência inteligente</strong>
-            <small>Fundo discreto e textos legíveis.</small>
+            <small>Fundo discreto e textos sempre legíveis.</small>
           </span>
           <input
             type="checkbox"
@@ -480,18 +430,6 @@
               })}
           />
         </label>
-
-        <label class="field-label" style="margin-top:10px;" for="settings-font-preset">FONTE DA INTERFACE</label>
-        <select
-          id="settings-font-preset"
-          aria-label="Fonte da interface"
-          value={$prefs.fontPreset}
-          onchange={(e) => setFontPreset((e.currentTarget as HTMLSelectElement).value as FontPreset)}
-        >
-          {#each FONT_PRESETS as preset (preset.id)}
-            <option value={preset.id}>{preset.label}</option>
-          {/each}
-        </select>
 
         <label class="range-label" for="opacity" style="display:flex;justify-content:space-between;font-size:11px;margin-top:12px;">
           <span>Opacidade do painel</span>
@@ -532,6 +470,120 @@
             )}
           onchange={() => void savePrefs()}
         />
+      </Card>
+
+      <Card title="Fontes">
+        <label class="field-label" style="margin-top:2px;" for="settings-font-preset">FONTE BASE DA INTERFACE</label>
+        <select
+          id="settings-font-preset"
+          aria-label="Fonte da interface"
+          value={$prefs.fontPreset}
+          onchange={(e) => setFontPreset((e.currentTarget as HTMLSelectElement).value as FontPreset)}
+        >
+          {#each FONT_PRESETS as preset (preset.id)}
+            <option value={preset.id}>{preset.label}</option>
+          {/each}
+        </select>
+
+        <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border-subtle);">
+          <FontsPanel {onSelectFont} {onRestoreFont} />
+        </div>
+      </Card>
+    {:else if $settingsSection === 'window'}
+      <Card
+        title="Posição da tela e do Janus"
+        description="Escolha deixar onde largar, fixar no topo centralizado ou salvar até 3 posições favoritas."
+      >
+        <div class="anchor-mode-grid">
+          <button
+            type="button"
+            class={['anchor-mode-btn', $prefs.anchor === 'custom' && 'active']}
+            onclick={() => void handleAnchorChange('custom')}
+          >
+            <strong>Onde eu deixar</strong>
+            <span>Posição livre atual</span>
+          </button>
+          <button
+            type="button"
+            class={['anchor-mode-btn', $prefs.anchor === 'top-center' && 'active']}
+            onclick={() => void handleAnchorChange('top-center')}
+          >
+            <strong>Em cima centralizado</strong>
+            <span>Topo central da tela</span>
+          </button>
+        </div>
+
+        <span class="field-label" style="margin-top:12px;">3 SLOTS DE POSIÇÃO SALVA</span>
+        <div class="slots-list">
+          {#each [0, 1, 2] as idx (idx)}
+            {@const slotKey = `slot-${idx + 1}`}
+            {@const point = $prefs.positionSlots[idx]}
+            {@const active = $prefs.anchor === slotKey}
+            <div class={['slot-row', active && 'active']}>
+              <div class="slot-info">
+                <strong>Slot {idx + 1}</strong>
+                <span>{point ? `Salvo (${point.x}, ${point.y})` : 'Vazio'}</span>
+              </div>
+              <div class="slot-actions">
+                <Button
+                  variant="secondary"
+                  style="width:auto;padding:5px 9px;font-size:11px;"
+                  onclick={() => void savePositionSlot(idx as 0 | 1 | 2)}
+                >
+                  Salvar atual
+                </Button>
+                {#if point}
+                  <Button
+                    variant={active ? 'primary' : 'secondary'}
+                    style="width:auto;padding:5px 9px;font-size:11px;"
+                    onclick={() => void usePositionSlot(idx as 0 | 1 | 2)}
+                  >
+                    {active ? 'Ativo' : 'Usar'}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    style="width:auto;padding:5px 7px;font-size:11px;"
+                    aria-label={`Limpar Slot ${idx + 1}`}
+                    onclick={() => clearPositionSlot(idx as 0 | 1 | 2)}
+                  >
+                    ×
+                  </Button>
+                {/if}
+              </div>
+            </div>
+          {/each}
+        </div>
+      </Card>
+
+      <Card title="Comportamento">
+        <label class="toggle">
+          <span>
+            <strong>Fixar painel</strong>
+            <small>Manter sobre as outras janelas.</small>
+          </span>
+          <input
+            type="checkbox"
+            checked={$prefs.pinned}
+            onchange={(e) => void togglePinnedPref((e.currentTarget as HTMLInputElement).checked)}
+          />
+        </label>
+        <label class="toggle">
+          <span>
+            <strong>Recolher automaticamente</strong>
+            <small>Voltar à barra compacta ao sair com o mouse. Desative para manter aberto.</small>
+          </span>
+          <input
+            type="checkbox"
+            checked={$prefs.hover}
+            onchange={(e) => {
+              const checked = (e.currentTarget as HTMLInputElement).checked;
+              updatePrefs((p) => {
+                p.hover = checked;
+              });
+              if (!checked && !$radialShown) void setCompact(false);
+            }}
+          />
+        </label>
       </Card>
     {:else if $settingsSection === 'shortcuts'}
       <Card title="Teclado">
@@ -691,8 +743,123 @@
           A conexão e a chave ficam protegidas pelo Gerenciador de Credenciais do Windows. A cópia e os parâmetros continuam disponíveis sem IA.
         </p>
       </Card>
-    {:else if $settingsSection === 'fonts'}
-      <FontsPanel {onSelectFont} {onRestoreFont} />
     {/if}
   </div>
 </Modal>
+
+<style>
+  .admin-sector-badge {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 9px 11px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-accent);
+    background: var(--accent-soft);
+  }
+
+  .admin-sector-badge strong {
+    font-size: 12px;
+    color: var(--accent);
+  }
+
+  .admin-sector-badge span {
+    font-size: 10.5px;
+    color: var(--ink-muted);
+  }
+
+  .anchor-mode-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 6px;
+  }
+
+  .anchor-mode-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 9px 10px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-control);
+    background: var(--surface-card);
+    color: var(--ink-primary);
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 0.16s ease, background 0.16s ease;
+  }
+
+  .anchor-mode-btn strong {
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+
+  .anchor-mode-btn span {
+    font-size: 10px;
+    color: var(--ink-muted);
+  }
+
+  .anchor-mode-btn:hover {
+    border-color: var(--accent);
+  }
+
+  .anchor-mode-btn.active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  .anchor-mode-btn.active strong {
+    color: var(--accent);
+  }
+
+  .slots-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    margin-top: 4px;
+  }
+
+  .slot-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-subtle);
+    background: var(--surface-card);
+  }
+
+  .slot-row.active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  .slot-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .slot-info strong {
+    font-size: 11.5px;
+    color: var(--ink-primary);
+  }
+
+  .slot-info span {
+    font-size: 10px;
+    color: var(--ink-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .slot-actions {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+</style>

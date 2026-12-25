@@ -25,6 +25,7 @@ import {
   pickerState,
   prefs,
   query,
+  radialAutoSide,
   radialLayout,
   radialPicker,
   radialRoute,
@@ -72,13 +73,110 @@ export function syncRadialAgentName() {
   /* Handled reactively by RadialMenu.svelte via connectedAgent store */
 }
 
+export async function refreshRadialSide() {
+  if (!tauriService.isNative) {
+    const anchor = get(prefs).anchor;
+    radialAutoSide.set(anchor.endsWith('left') ? 'left' : 'right');
+    return;
+  }
+  const side = await tauriService.windowSide();
+  radialAutoSide.set(side);
+}
+
+function slotIndexFromAnchor(anchor: string): 0 | 1 | 2 | null {
+  if (anchor === 'slot-1') return 0;
+  if (anchor === 'slot-2') return 1;
+  if (anchor === 'slot-3') return 2;
+  return null;
+}
+
+export async function savePositionSlot(index: 0 | 1 | 2) {
+  const pos = tauriService.isNative
+    ? await tauriService.outerPosition()
+    : { x: 120 + index * 240, y: 80 + index * 60 };
+  const anchorKey = (`slot-${index + 1}`) as 'slot-1' | 'slot-2' | 'slot-3';
+  updatePrefs((draft) => {
+    const nextSlots: [
+      { x: number; y: number } | null,
+      { x: number; y: number } | null,
+      { x: number; y: number } | null
+    ] = [...draft.positionSlots];
+    nextSlots[index] = { x: Math.round(pos.x), y: Math.round(pos.y) };
+    draft.positionSlots = nextSlots;
+    draft.anchor = anchorKey;
+    draft.lastPosition = { x: Math.round(pos.x), y: Math.round(pos.y) };
+  });
+  notify(`Posição atual salva no Slot ${index + 1}.`);
+  reactMascot('happy', 'save');
+  await refreshRadialSide();
+}
+
+export async function usePositionSlot(index: 0 | 1 | 2) {
+  const slotPos = get(prefs).positionSlots[index];
+  if (!slotPos) {
+    await savePositionSlot(index);
+    return;
+  }
+  const anchorKey = (`slot-${index + 1}`) as 'slot-1' | 'slot-2' | 'slot-3';
+  updatePrefs((draft) => {
+    draft.anchor = anchorKey;
+  });
+  await dockWindow(true);
+  notify(`Janus movido para o Slot ${index + 1}.`);
+  reactMascot('happy', 'navigate');
+}
+
+export function clearPositionSlot(index: 0 | 1 | 2) {
+  const anchorKey = `slot-${index + 1}`;
+  updatePrefs((draft) => {
+    const nextSlots: [
+      { x: number; y: number } | null,
+      { x: number; y: number } | null,
+      { x: number; y: number } | null
+    ] = [...draft.positionSlots];
+    nextSlots[index] = null;
+    draft.positionSlots = nextSlots;
+    if (draft.anchor === anchorKey) {
+      draft.anchor = 'custom';
+    }
+  });
+  notify(`Slot ${index + 1} limpo.`);
+}
+
 export async function dockWindow(home = true) {
-  if (!tauriService.isNative) return;
+  if (!tauriService.isNative) {
+    await refreshRadialSide();
+    return;
+  }
   const $prefs = get(prefs);
+  const slotIdx = slotIndexFromAnchor($prefs.anchor);
+
+  if (slotIdx !== null) {
+    const slotPos = $prefs.positionSlots[slotIdx];
+    const targetPos = home ? slotPos : ($prefs.lastPosition ?? slotPos);
+    if (!targetPos) {
+      await refreshRadialSide();
+      return;
+    }
+    movingProgrammatically = true;
+    try {
+      await tauriService.dockWindow('custom', targetPos.x, targetPos.y);
+    } finally {
+      movingProgrammatically = false;
+    }
+    const p = await tauriService.outerPosition();
+    updatePrefs((draft) => {
+      draft.lastPosition = { x: p.x, y: p.y };
+    });
+    await refreshRadialSide();
+    return;
+  }
+
   const savedPos = home ? ($prefs.position ?? $prefs.lastPosition) : ($prefs.lastPosition ?? $prefs.position);
 
   // In default free mode ('custom') with no prior saved coordinates, keep the current/centered window position.
   if ($prefs.anchor === 'custom' && !savedPos) {
+    await refreshRadialSide();
     return;
   }
 
@@ -98,6 +196,7 @@ export async function dockWindow(home = true) {
       }
     });
   }
+  await refreshRadialSide();
 }
 
 export async function syncRadialFrame(frame: RadialFrame, force = false) {
@@ -132,8 +231,14 @@ export async function syncRadialFrame(frame: RadialFrame, force = false) {
         const x = old ? position.x + (old.geometry.cx - frame.geometry.cx) * scale : ($prefs.lastPosition?.x ?? position.x);
         const y = old ? position.y + (old.geometry.cy - frame.geometry.cy) * scale : ($prefs.lastPosition?.y ?? position.y);
         if (resized) {
+          const isCornerOrTop =
+            $prefs.anchor === 'top-left' ||
+            $prefs.anchor === 'top-right' ||
+            $prefs.anchor === 'top-center' ||
+            $prefs.anchor === 'bottom-left' ||
+            $prefs.anchor === 'bottom-right';
           await tauriService.dockWindow(
-            !old && $prefs.pinned && $prefs.anchor !== 'custom' ? $prefs.anchor : 'custom',
+            !old && $prefs.pinned && isCornerOrTop ? $prefs.anchor : 'custom',
             Math.round(x),
             Math.round(y)
           );
@@ -146,6 +251,7 @@ export async function syncRadialFrame(frame: RadialFrame, force = false) {
       } finally {
         movingProgrammatically = false;
       }
+      await refreshRadialSide();
     })
     .catch(() => notify('Não foi possível ajustar o menu circular. Use Plugins+ para desativá-lo.', true));
   await radialSizing;
@@ -181,6 +287,7 @@ export async function showRadial(value = false) {
   if (wasShown && wasCompact !== value) {
     Sound.play(value ? 'radialClose' : 'radialOpen');
   }
+  void refreshRadialSide();
   if (changed) void savePrefs();
 }
 

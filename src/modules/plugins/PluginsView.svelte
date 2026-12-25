@@ -1,19 +1,17 @@
 <script lang="ts">
   import Button from '../../components/common/Button.svelte';
-  import { fontStatus, pluginStatus, radialLayout, reactMascot } from '../../app/state';
+  import { pluginStatus, radialLayout, reactMascot } from '../../app/state';
   import { showPage, showRadial } from '../../app/navigation';
   import { installedModules, modulesBusy, modulesMessage } from './registry';
 
   let {
     onPluginOperate,
     onPluginImport,
-    onFontOperate,
     onModuleToggle,
     onModuleRemove
   }: {
     onPluginOperate: (action: 'install' | 'toggle' | 'remove', enabled?: boolean) => void;
     onPluginImport: (file: File) => void;
-    onFontOperate: (action: 'install' | 'toggle' | 'remove') => void;
     onModuleToggle: (id: string, enabled: boolean) => void;
     onModuleRemove: (id: string) => void;
   } = $props();
@@ -99,53 +97,6 @@
           {$pluginStatus.enabled ? 'Desativar' : 'Ativar'}
         </Button>
         <Button variant="ghost" disabled={$pluginStatus.busy} onclick={() => onPluginOperate('remove')}>
-          Remover
-        </Button>
-      {/if}
-    </div>
-  </article>
-
-  <!-- Built-in official module: Fontes -->
-  <article class="plugin-list-row" id="font-plugin-card">
-    <div style="min-width:0;">
-      <h3>Fontes</h3>
-      <p class="plugin-state" role="status">
-        {$fontStatus.busy ? 'Aguarde…' : $fontStatus.message}
-      </p>
-    </div>
-    <div class="plugin-actions">
-      {#if !$fontStatus.installed}
-        <Button
-          variant="secondary"
-          aria-label="Baixar plugin Fontes"
-          disabled={$fontStatus.busy}
-          onclick={() => {
-            reactMascot('scanning', 'scan');
-            onFontOperate('install');
-          }}
-        >
-          Baixar
-        </Button>
-      {:else}
-        <Button
-          variant="secondary"
-          role="switch"
-          aria-checked={$fontStatus.enabled}
-          aria-label={`${$fontStatus.enabled ? 'Desativar' : 'Ativar'} plugin Fontes`}
-          disabled={$fontStatus.busy}
-          onclick={() => {
-            reactMascot('wink', 'toggle');
-            onFontOperate('toggle');
-          }}
-        >
-          {$fontStatus.enabled ? 'Desativar' : 'Ativar'}
-        </Button>
-        <Button
-          variant="ghost"
-          aria-label="Remover plugin Fontes"
-          disabled={$fontStatus.busy}
-          onclick={() => onFontOperate('remove')}
-        >
           Remover
         </Button>
       {/if}

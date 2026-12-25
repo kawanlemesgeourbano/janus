@@ -56,13 +56,11 @@
   let {
     onPluginOperate,
     onPluginImport,
-    onFontOperate,
     onModuleToggle,
     onModuleRemove
   }: {
     onPluginOperate: (action: 'install' | 'toggle' | 'remove', enabled?: boolean) => void;
     onPluginImport: (file: File) => void;
-    onFontOperate: (action: 'install' | 'toggle' | 'remove') => void;
     onModuleToggle: (id: string, enabled: boolean) => void;
     onModuleRemove: (id: string) => void;
   } = $props();
@@ -589,7 +587,7 @@
 
   <!-- Page: Plugins+ -->
   {#if $activePage === 'plugins'}
-    <PluginsView {onPluginOperate} {onPluginImport} {onFontOperate} {onModuleToggle} {onModuleRemove} />
+    <PluginsView {onPluginOperate} {onPluginImport} {onModuleToggle} {onModuleRemove} />
   {/if}
 
   <!-- Fallback: No Active Menu -->

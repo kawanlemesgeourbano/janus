@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
-import { sanitizePrefs } from '../src/app/config.ts';
+import { sanitizePrefs, SELF_SELECTABLE_SECTORS } from '../src/app/config.ts';
 import { isSupabaseConfigured, translateAuthError } from '../src/services/supabase.ts';
 import { parseModulePlugin } from '../src/models/plugin-model.mjs';
 import { computeRadialFrame } from '../src/modules/radial/radial.ts';
@@ -17,7 +17,11 @@ function moduleAt(path, globals) {
   return exports;
 }
 
-test('corner mode and sector preferences sanitize valid and invalid values safely', () => {
+test('corner mode, 3 self-selectable sectors, position slots, and anchors sanitize safely', () => {
+  assert.deepEqual(
+    SELF_SELECTABLE_SECTORS.map((s) => s.id),
+    ['controle-qualidade', 'producao', 'atendimento-externo']
+  );
   assert.equal(sanitizePrefs(null, []).prefs.corners, 'rounded');
   assert.equal(sanitizePrefs({ corners: 'square' }, []).prefs.corners, 'square');
   assert.equal(sanitizePrefs({ corners: 'rounded' }, []).prefs.corners, 'rounded');
@@ -44,13 +48,25 @@ test('corner mode and sector preferences sanitize valid and invalid values safel
   assert.equal(sanitizePrefs({ fontPreset: 'classic' }, []).prefs.fontPreset, 'classic');
   assert.equal(sanitizePrefs({ fontPreset: 'unknown' }, []).prefs.fontPreset, 'jetbrains');
   assert.equal(sanitizePrefs(null, []).prefs.anchor, 'custom');
+  for (const anchor of ['custom', 'top-center', 'slot-1', 'slot-2', 'slot-3']) {
+    assert.equal(sanitizePrefs({ anchor }, []).prefs.anchor, anchor);
+  }
+  assert.equal(sanitizePrefs({ anchor: 'slot-99' }, []).prefs.anchor, 'custom');
+
+  assert.deepEqual(sanitizePrefs(null, []).prefs.positionSlots, [null, null, null]);
+  assert.deepEqual(
+    sanitizePrefs({ positionSlots: [{ x: 100.4, y: 200.6 }, { x: 'bad', y: 0 }, { x: -40, y: 15 }] }, []).prefs
+      .positionSlots,
+    [{ x: 100, y: 201 }, null, { x: -40, y: 15 }]
+  );
 });
 
-test('supabase auth service translates errors to clear Portuguese messages and handles missing config safely', () => {
+test('supabase auth service translates errors including OTP expiry to clear Portuguese messages', () => {
   assert.equal(isSupabaseConfigured, false);
   assert.ok(translateAuthError('Invalid login credentials').includes('E-mail ou senha incorretos'));
   assert.ok(translateAuthError('Email not confirmed').includes('Confirme seu e-mail'));
   assert.ok(translateAuthError('User already registered').includes('já possui uma conta'));
+  assert.ok(translateAuthError('Token has expired or is invalid').includes('Código inválido ou expirado'));
   assert.ok(translateAuthError('Failed to fetch').includes('Sem conexão'));
 });
 
@@ -155,13 +171,25 @@ test('modular plugin validator accepts safe theme and panel manifests and reject
   );
 });
 
-test('rebuilt radial frame builder computes valid polygons and petals across all modes', () => {
-  for (const mode of ['compact', 'home', 'workspace', 'picker']) {
-    const count = mode === 'home' ? 5 : mode === 'picker' ? 4 : 0;
-    const frame = computeRadialFrame(mode, false, count);
-    assert.ok(frame.geometry.width > 0 && frame.geometry.height > 0);
-    assert.equal(frame.petals.length, count);
-    assert.equal(frame.polygons.length, 1 + count);
+test('rebuilt radial frame builder computes AA-padded bounded polygons across modes and screen sides', () => {
+  for (const left of [false, true]) {
+    for (const mode of ['compact', 'home', 'workspace', 'picker']) {
+      const count = mode === 'home' || mode === 'compact' ? 5 : mode === 'picker' ? 4 : 0;
+      const frame = computeRadialFrame(mode, left, count);
+      assert.ok(frame.geometry.width > 0 && frame.geometry.height > 0);
+      assert.equal(frame.petals.length, count);
+      const expectedPolys = mode === 'home' || mode === 'picker' ? 1 + count : 1;
+      assert.equal(frame.polygons.length, expectedPolys);
+      for (const poly of frame.polygons) {
+        assert.ok(poly.length >= 3 && poly.length <= 128);
+        for (const [x, y] of poly) {
+          assert.ok(x >= 0 && x <= frame.geometry.width);
+          assert.ok(y >= 0 && y <= frame.geometry.height);
+        }
+      }
+    }
+    const closingFrame = computeRadialFrame('compact', left, 5, true);
+    assert.equal(closingFrame.polygons.length, 6);
   }
 });
 

@@ -1,5 +1,5 @@
-// Layer 2: Pure geometry & hit-test frame builder for the Svelte RadialMenu component.
-import { RADIAL, COMPACT, PICKER, WORKSPACE, orient, sector, circle } from '../../models/radial-model.mjs';
+// Layer 2: Pure geometry & anti-aliased hit-test frame builder for the Svelte RadialMenu component.
+import { RADIAL, COMPACT, PICKER, WORKSPACE, orient, sector } from '../../models/radial-model.mjs';
 
 export type RadialMode = 'compact' | 'home' | 'workspace' | 'picker';
 
@@ -34,41 +34,99 @@ export type RadialFrame = {
   petals: PetalGeometry[];
 };
 
-export function computeRadialFrame(mode: RadialMode, left: boolean, petalCount: number): RadialFrame {
+function clampPoint(p: number[], width: number, height: number): number[] {
+  return [
+    Math.max(0, Math.min(width, p[0])),
+    Math.max(0, Math.min(height, p[1]))
+  ];
+}
+
+// Padded circular region leaves generous room for 8-bit WebView2 antialiasing and drop shadows
+// so Win32 SetWindowRgn (a 1-bit binary mask) never creates jagged edges ("serrilhado").
+function paddedCircle(geometry: Geometry, pad = 16): number[][] {
+  const r = geometry.hub + pad;
+  const steps = 96;
+  return Array.from({ length: steps }, (_, i) => {
+    const rad = ((i * 360) / steps) * (Math.PI / 180);
+    return clampPoint(
+      [geometry.cx + r * Math.cos(rad), geometry.cy + r * Math.sin(rad)],
+      geometry.width,
+      geometry.height
+    );
+  });
+}
+
+function paddedSectorPolygon(index: number, count: number, geometry: Geometry, pad = 18): number[][] {
+  const { cx, cy, outer } = geometry;
+  const left = geometry.side !== 'right';
+  const step = 180 / count;
+  // Slightly expand the angular bounds and outer radius so hover scale + drop shadow never clip.
+  const anglePad = 1.4;
+  const start = left ? -90 - index * step + anglePad : -90 + index * step - anglePad;
+  const end = left ? -90 - (index + 1) * step - anglePad : -90 + (index + 1) * step + anglePad;
+  const hitOuter = outer + pad;
+  const pts: number[][] = [[cx, cy]];
+  const arcSteps = 32;
+  for (let i = 0; i <= arcSteps; i++) {
+    const deg = start + ((end - start) * i) / arcSteps;
+    const rad = (deg * Math.PI) / 180;
+    pts.push(
+      clampPoint(
+        [cx + hitOuter * Math.cos(rad), cy + hitOuter * Math.sin(rad)],
+        geometry.width,
+        geometry.height
+      )
+    );
+  }
+  return pts;
+}
+
+export function buildPetals(geometry: Geometry, petalCount: number): PetalGeometry[] {
+  const petals: PetalGeometry[] = [];
+  for (let index = 0; index < petalCount; index++) {
+    const shape = sector(index, petalCount, geometry);
+    const xs = shape.points.map((p: number[]) => p[0]);
+    const ys = shape.points.map((p: number[]) => p[1]);
+    const x = Math.min(...xs);
+    const y = Math.min(...ys);
+    const w = Math.max(1, Math.max(...xs) - x);
+    const h = Math.max(1, Math.max(...ys) - y);
+    const clipPath =
+      'polygon(' +
+      shape.points.map((p: number[]) => `${((p[0] - x) / w) * 100}% ${((p[1] - y) / h) * 100}%`).join(',') +
+      ')';
+
+    petals.push({
+      path: shape.path,
+      points: shape.points,
+      label: shape.label as [number, number],
+      x,
+      y,
+      w,
+      h,
+      clipPath,
+      originX: geometry.cx - x,
+      originY: geometry.cy - y
+    });
+  }
+  return petals;
+}
+
+export function computeRadialFrame(
+  mode: RadialMode,
+  left: boolean,
+  petalCount: number,
+  keepExpandedHitRegion = false
+): RadialFrame {
   const base = mode === 'picker' ? PICKER : mode === 'compact' ? COMPACT : mode === 'workspace' ? WORKSPACE : RADIAL;
   const geometry = orient(base, left) as Geometry;
-  const polygons: number[][][] = [circle(geometry)];
-  const petals: PetalGeometry[] = [];
+  const polygons: number[][][] = [paddedCircle(geometry, mode === 'workspace' ? 14 : 16)];
+  const includePetalsInRegion = mode === 'home' || mode === 'picker' || (mode === 'compact' && keepExpandedHitRegion);
+  const petals = mode === 'home' || mode === 'picker' || mode === 'compact' ? buildPetals(geometry, petalCount) : [];
 
-  if (mode === 'home' || mode === 'picker') {
+  if (includePetalsInRegion && petalCount > 0) {
     for (let index = 0; index < petalCount; index++) {
-      const shape = sector(index, petalCount, geometry);
-      const hit = sector(index, petalCount, { ...geometry, inner: 0, outer: geometry.outer + 4 });
-      polygons.push(hit.points);
-
-      const xs = shape.points.map((p: number[]) => p[0]);
-      const ys = shape.points.map((p: number[]) => p[1]);
-      const x = Math.min(...xs);
-      const y = Math.min(...ys);
-      const w = Math.max(1, Math.max(...xs) - x);
-      const h = Math.max(1, Math.max(...ys) - y);
-      const clipPath =
-        'polygon(' +
-        shape.points.map((p: number[]) => `${((p[0] - x) / w) * 100}% ${((p[1] - y) / h) * 100}%`).join(',') +
-        ')';
-
-      petals.push({
-        path: shape.path,
-        points: shape.points,
-        label: shape.label as [number, number],
-        x,
-        y,
-        w,
-        h,
-        clipPath,
-        originX: geometry.cx - x,
-        originY: geometry.cy - y
-      });
+      polygons.push(paddedSectorPolygon(index, petalCount, geometry, 18));
     }
   }
 

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Card from '../../components/common/Card.svelte';
   import Button from '../../components/common/Button.svelte';
   import { FONT_ROLES } from '../../models/font-model.mjs';
   import { FONT_ROLE_LABELS, FONT_ROLE_SAMPLES, type FontRole } from './fonts';
@@ -27,26 +26,26 @@
 </script>
 
 <div class="fonts-panel">
-  <h3 style="margin:0 0 4px;font-size:14px;color:var(--accent);">Fontes do Janus</h3>
   <p class="small" style="margin:0 0 10px;">
-    Escolha arquivos TTF, OTF, WOFF ou WOFF2 de até 10 MB. As escolhas valem para todos os projetos.
+    Substitua individualmente as fontes usando arquivos TTF, OTF, WOFF ou WOFF2 (até 10 MB).
   </p>
 
-  <div style="display:flex;flex-direction:column;gap:10px;">
+  <div style="display:flex;flex-direction:column;gap:8px;">
     {#each roles as role (role)}
-      <Card title={FONT_ROLE_LABELS[role]}>
-        <small class="small" style="display:block;margin:0 0 6px;">
-          {$fontStatus.selectedNames[role] ?? 'Padrão · Segoe UI'}
-        </small>
+      <div class="font-role-card">
+        <div class="font-role-head">
+          <strong>{FONT_ROLE_LABELS[role]}</strong>
+          <small class="small">{$fontStatus.selectedNames[role] ?? 'Padrão do tema'}</small>
+        </div>
         <p class={`font-sample font-sample-${role}`}>{FONT_ROLE_SAMPLES[role]}</p>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;">
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">
           <label class="plugin-import-button">
-            Selecionar arquivo
+            Escolher arquivo
             <input
               type="file"
               accept=".ttf,.otf,.woff,.woff2"
               aria-label={`Selecionar ${FONT_ROLE_LABELS[role].toLowerCase()}`}
-              disabled={$fontStatus.busy || !$fontStatus.enabled}
+              disabled={$fontStatus.busy}
               onchange={(e) => handlePick(role, e)}
             />
           </label>
@@ -59,11 +58,34 @@
             Restaurar padrão
           </Button>
         </div>
-      </Card>
+      </div>
     {/each}
   </div>
 
-  <p class="small" role="status" style="margin-top:10px;">
+  <p class="small" role="status" style="margin:8px 0 0;">
     {$fontStatus.busy ? 'Aplicando fonte…' : $fontStatus.message}
   </p>
 </div>
+
+<style>
+  .font-role-card {
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: 10px;
+    background: var(--surface-card);
+  }
+
+  .font-role-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 4px;
+    flex-wrap: wrap;
+  }
+
+  .font-role-head strong {
+    font-size: 12px;
+    color: var(--ink-primary);
+  }
+</style>
