@@ -92,7 +92,9 @@ fn copy_missing_tree(src: &Path, dst: &Path) {
         if from.is_dir() {
             copy_missing_tree(&from, &to);
         } else if !to.exists() {
-            let _ = fs::copy(&from, &to);
+            if fs::copy(&from, &to).is_ok() {
+                unhide_path(&to);
+            }
         }
     }
 }
@@ -119,6 +121,39 @@ pub fn hide_path(path: &Path) {
 
 #[cfg(not(windows))]
 pub fn hide_path(_path: &Path) {}
+
+/// Clears Windows HIDDEN and READONLY flags before overwriting, copying over, or removing a file.
+#[cfg(windows)]
+pub fn unhide_path(path: &Path) {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::{
+        core::PCWSTR,
+        Win32::Storage::FileSystem::{
+            GetFileAttributesW, SetFileAttributesW, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_NORMAL,
+            FILE_ATTRIBUTE_READONLY, FILE_FLAGS_AND_ATTRIBUTES, INVALID_FILE_ATTRIBUTES,
+        },
+    };
+    if !path.exists() {
+        return;
+    }
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    unsafe {
+        let attrs = GetFileAttributesW(PCWSTR(wide.as_ptr()));
+        let mask = FILE_ATTRIBUTE_HIDDEN.0 | FILE_ATTRIBUTE_READONLY.0;
+        if attrs != INVALID_FILE_ATTRIBUTES && (attrs & mask) != 0 {
+            let cleaned = attrs & !mask;
+            let next = if cleaned == 0 {
+                FILE_ATTRIBUTE_NORMAL
+            } else {
+                FILE_FLAGS_AND_ATTRIBUTES(cleaned)
+            };
+            let _ = SetFileAttributesW(PCWSTR(wide.as_ptr()), next);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn unhide_path(_path: &Path) {}
 
 /// Hides all bundled companion files next to the executable so only `Janus.exe` stays visible.
 pub fn hide_companion_files() {

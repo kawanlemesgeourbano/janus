@@ -21,7 +21,7 @@ pub(crate) fn normal_file(path:&Path)->Result<(),String>{
     }Ok(())
 }
 fn cache(root:&Path)->Result<PathBuf,String>{let path=root.join(".janus-update");normal_file(&path)?;fs::create_dir_all(&path).map_err(|_|"Não foi possível gravar a atualização nesta pasta")?;crate::storage::hide_path(&path);Ok(path)}
-pub(crate) fn atomic(path:&Path,bytes:&[u8])->Result<(),String>{normal_file(path)?;let tmp=path.with_file_name(format!(".{}.janus-new",path.file_name().ok_or("Arquivo inválido")?.to_string_lossy()));normal_file(&tmp)?;let mut file=fs::File::create(&tmp).map_err(|e|e.to_string())?;file.write_all(bytes).and_then(|_|file.sync_all()).map_err(|e|e.to_string())?;drop(file);fs::rename(tmp,path).map_err(|e|e.to_string())}
+pub(crate) fn atomic(path:&Path,bytes:&[u8])->Result<(),String>{normal_file(path)?;let tmp=path.with_file_name(format!(".{}.janus-new",path.file_name().ok_or("Arquivo inválido")?.to_string_lossy()));normal_file(&tmp)?;crate::storage::unhide_path(&tmp);let mut file=fs::File::create(&tmp).map_err(|e|e.to_string())?;file.write_all(bytes).and_then(|_|file.sync_all()).map_err(|e|e.to_string())?;drop(file);crate::storage::unhide_path(path);fs::rename(tmp,path).map_err(|e|e.to_string())}
 fn read_status(dir:&Path)->Status{let mut value:Status=fs::read(dir.join("state.json")).ok().and_then(|b|serde_json::from_slice(&b).ok()).unwrap_or_default();value.current=CURRENT.into();value}
 fn write_status(dir:&Path,status:&Status)->Result<(),String>{atomic(&dir.join("state.json"),&serde_json::to_vec(status).map_err(|e|e.to_string())?)}
 fn receipt(dir:&Path)->Option<Receipt>{fs::read(dir.join("receipt.json")).ok().and_then(|b|serde_json::from_slice(&b).ok())}
@@ -111,11 +111,11 @@ fn backup_files(root:&Path,dir:&Path,entry:&str)->Result<Vec<String>,String>{
     let backup=dir.join("backup");normal_file(&backup)?;
     if backup.exists(){
         // Only the fixed allowlist is ever removed, never preferences or user directories.
-        for name in protocol::FILES{let name=if name=="Janus.exe"{entry}else{name};let p=backup.join(name);normal_file(&p)?;if p.exists(){fs::remove_file(p).map_err(|e|e.to_string())?;}}
+        for name in protocol::FILES{let name=if name=="Janus.exe"{entry}else{name};let p=backup.join(name);normal_file(&p)?;if p.exists(){crate::storage::unhide_path(&p);fs::remove_file(p).map_err(|e|e.to_string())?;}}
     }fs::create_dir_all(&backup).map_err(|e|e.to_string())?;
     let mut existing=Vec::new();for name in protocol::FILES{
         let name=if name=="Janus.exe"{entry}else{name};let src=root.join(name);normal_file(&src)?;
-        if src.exists(){fs::copy(src,backup.join(name)).map_err(|e|e.to_string())?;existing.push(name.into());}
+        if src.exists(){let dst=backup.join(name);crate::storage::unhide_path(&dst);fs::copy(src,&dst).map_err(|e|e.to_string())?;crate::storage::unhide_path(&dst);existing.push(name.into());}
     }Ok(existing)
 }
 fn restore(root:&Path,dir:&Path,r:&Receipt)->Result<(),String>{
@@ -123,8 +123,8 @@ fn restore(root:&Path,dir:&Path,r:&Receipt)->Result<(),String>{
     let backup=dir.join("backup");normal_file(&backup)?;
     for name in protocol::FILES{
         let name=if name=="Janus.exe"{r.entry.as_str()}else{name};let target=root.join(name);normal_file(&target)?;
-        if r.existing.iter().any(|n|n==name){let src=backup.join(name);normal_file(&src)?;let bytes=fs::read(src).map_err(|e|e.to_string())?;if fs::read(&target).ok().as_deref()!=Some(bytes.as_slice()){atomic(&target,&bytes)?;}}
-        else if target.exists(){fs::remove_file(target).map_err(|e|e.to_string())?;}
+        if r.existing.iter().any(|n|n==name){let src=backup.join(name);normal_file(&src)?;let bytes=fs::read(src).map_err(|e|e.to_string())?;if fs::read(&target).ok().as_deref()!=Some(bytes.as_slice()){atomic(&target,&bytes)?;}if name!=r.entry.as_str(){crate::storage::hide_path(&target);}}
+        else if target.exists(){crate::storage::unhide_path(&target);fs::remove_file(target).map_err(|e|e.to_string())?;}
     }
     let mut status=read_status(dir);status.ready=false;status.failed_version=r.version.clone();status.last_check=now();status.message="A versão anterior foi restaurada porque a atualização não iniciou corretamente.".into();write_status(dir,&status)?;
     let mut r=r.clone();r.phase="rolled-back".into();write_receipt(dir,&r)

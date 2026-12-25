@@ -36,9 +36,17 @@ fn save_settings(value: serde_json::Value) -> Result<(), String> {
     let path = settings_path()?;
     fs::create_dir_all(path.parent().unwrap()).map_err(|_| "Não foi possível salvar. Extraia o Janus em uma pasta onde você possa gravar arquivos.".to_string())?;
     let data = serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?;
-    if path.exists() { fs::copy(&path, path.with_extension("bak")).map_err(|e| e.to_string())?; }
-    fs::write(path.with_extension("tmp"), data).map_err(|e| e.to_string())?;
-    fs::rename(path.with_extension("tmp"), path).map_err(|e| e.to_string())
+    let bak = path.with_extension("bak");
+    let tmp = path.with_extension("tmp");
+    if path.exists() {
+        storage::unhide_path(&bak);
+        fs::copy(&path, &bak).map_err(|e| e.to_string())?;
+        storage::unhide_path(&bak);
+    }
+    storage::unhide_path(&tmp);
+    fs::write(&tmp, data).map_err(|e| e.to_string())?;
+    storage::unhide_path(&path);
+    fs::rename(&tmp, path).map_err(|e| e.to_string())
 }
 #[tauri::command]
 fn copy_text(text: String) -> Result<(), String> {

@@ -14,7 +14,7 @@ for package in metadata['packages']:
     if package['id'] in reachable and package['source']:
         packages.append((f"Rust: {package['name']} {package['version']}", package.get('license') or 'See included texts',
                          Path(package['manifest_path']).parent, package.get('license_file')))
-for directory in [root/'node_modules/@tauri-apps/api', root/'node_modules/pdfjs-dist']:
+for directory in [root/'node_modules/@tauri-apps/api', root/'node_modules/pdfjs-dist', root/'node_modules/svelte']:
     package = json.loads((directory/'package.json').read_text(encoding='utf-8'))
     packages.append((f"JavaScript: {package['name']} {package['version']}", package.get('license', 'See included texts'), directory, None))
 

@@ -62,9 +62,12 @@
 
     const onPointer = (e: PointerEvent) => pointAt(e.clientX, e.clientY);
     if (tauriService.isNative) {
-      void tauriService.listenCursor(([x, y]) => pointAt(x, y)).then((fn) => {
-        unlistenCursor = fn;
-      });
+      void tauriService
+        .listenCursor(([x, y]) => pointAt(x, y))
+        .then((fn) => {
+          unlistenCursor = fn;
+        })
+        .catch(() => {});
     } else {
       document.addEventListener('pointermove', onPointer, { passive: true });
     }

@@ -5,7 +5,7 @@ parser=argparse.ArgumentParser()
 parser.add_argument('--exe',type=Path,required=True)
 parser.add_argument('--output',type=Path,required=True)
 args=parser.parse_args();root=Path(__file__).resolve().parents[1]
-version=json.loads((root/'package.json').read_text())['version']
+version=json.loads((root/'package.json').read_text(encoding='utf-8'))['version']
 if not args.exe.read_bytes().startswith(b'MZ'):raise SystemExit('Expected Windows executable')
 args.output.mkdir(parents=True,exist_ok=True)
 archive=args.output/'Janus-Windows-portatil.zip'

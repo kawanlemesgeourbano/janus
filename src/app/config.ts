@@ -2,7 +2,7 @@
 import { validProject, mergeProjects } from '../models/project-ui.mjs';
 import { welcomeText } from '../models/interaction-model.mjs';
 
-export const APP_VERSION = '1.0a.8';
+export const APP_VERSION = '1.0a.9';
 export const STORAGE_PREFS_KEY = 'janus.preferences';
 
 export type CornerMode = 'rounded' | 'square';

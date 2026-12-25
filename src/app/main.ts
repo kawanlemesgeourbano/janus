@@ -276,6 +276,11 @@ async function boot() {
     }
   });
 
+  if (updateProbe) {
+    await tauriService.updateHealthy();
+    return;
+  }
+
   setupFreeDragging();
 
   // Idle sleep/wake cycle (keeps new sleeping/wake animations active naturally)
@@ -358,7 +363,7 @@ async function boot() {
 
   // Native desktop window hooks
   let moveTimer = 0;
-  if (tauriService.isNative && !updateProbe) {
+  if (tauriService.isNative) {
     await tauriService.setAlwaysOnTop(get(prefs).pinned);
     await tauriService.setTracking(get(prefs).assistant);
     await tauriService.listenShortcut(async (id) => {
@@ -391,37 +396,31 @@ async function boot() {
   }
 
   // AI connection status check
-  if (!updateProbe) {
-    const agent = await checkAiConnection(get(prefs).geminiModel);
-    connectedAgent.set(agent);
-    aiStatusMessage.set(
-      agent
-        ? 'Conectado. Clique no rosto do Janus ou use Ctrl + Shift + Espaço para conversar.'
-        : 'Nenhum agente conectado.'
-    );
-    syncRadialAgentName();
-    void maybeRequestHourlyWelcome();
-    await configureAppShortcuts();
-    botEngine.greet();
-    Sound.setup();
-    Sound.play('wave');
-    void savePrefs();
-  }
+  const agent = await checkAiConnection(get(prefs).geminiModel);
+  connectedAgent.set(agent);
+  aiStatusMessage.set(
+    agent
+      ? 'Conectado. Clique no rosto do Janus ou use Ctrl + Shift + Espaço para conversar.'
+      : 'Nenhum agente conectado.'
+  );
+  syncRadialAgentName();
+  void maybeRequestHourlyWelcome();
+  await configureAppShortcuts();
+  botEngine.greet();
+  Sound.setup();
+  Sound.play('wave');
+  void savePrefs();
 
-  if (updateProbe) {
-    await tauriService.updateHealthy();
-  } else {
-    await pluginController.init();
-    await moduleRegistry.init();
-    await fontController.init();
-    if (tauriService.isNative) {
-      if (!get(pluginStatus).enabled && get(prefs).hover) {
-        await setCompact(true);
-      }
-      await tauriService.showWindow();
+  await pluginController.init();
+  await moduleRegistry.init();
+  await fontController.init();
+  if (tauriService.isNative) {
+    if (!get(pluginStatus).enabled && get(prefs).hover) {
+      await setCompact(true);
     }
-    void updaterController.init();
+    await tauriService.showWindow();
   }
+  void updaterController.init();
 }
 
 void boot().catch(async (e) => {

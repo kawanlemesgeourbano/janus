@@ -82,4 +82,16 @@ pub fn unpack(manifest:&Manifest,bytes:&[u8])->Result<Vec<(String,Vec<u8>)>,Stri
         for offset in (0..duplicate.len()-8).collect::<Vec<_>>(){if &duplicate[offset..offset+9]==b"Januz.exe"{duplicate[offset..offset+9].copy_from_slice(b"Janus.exe");}}
         m.size=duplicate.len() as u64;m.sha256=digest(&duplicate);assert!(unpack(&m,&duplicate).is_err());
     }
+    #[test]fn hidden_companion_attributes_unpack_cleanly(){
+        let mut writer=zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for name in FILES{
+            let opts=if name=="Janus.exe"{zip::write::SimpleFileOptions::default()}else{zip::write::SimpleFileOptions::default().unix_permissions(0o100644)};
+            writer.start_file(name,opts).unwrap();
+            writer.write_all(if name=="Janus.exe"{b"MZfixture"}else{b"notice"}).unwrap();
+        }
+        let bytes=writer.finish().unwrap().into_inner();
+        let mut m=manifest();m.size=bytes.len() as u64;m.sha256=digest(&bytes);
+        let files=unpack(&m,&bytes).unwrap();
+        assert_eq!(files.len(),FILES.len());
+    }
 }
