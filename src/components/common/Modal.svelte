@@ -102,16 +102,16 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: #eeede5;
+    background: var(--surface-modal);
     color: var(--ink-primary);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-modal);
-    box-shadow: 0 16px 52px rgba(19, 44, 58, 0.24);
+    box-shadow: 0 16px 52px rgba(10, 20, 30, 0.34);
   }
 
   .j-modal-header {
     padding: 14px 16px 10px;
-    background: #f2f1e9;
+    background: var(--surface-modal-header);
     border-bottom: 1px solid var(--border-subtle);
     flex-shrink: 0;
     cursor: grab;

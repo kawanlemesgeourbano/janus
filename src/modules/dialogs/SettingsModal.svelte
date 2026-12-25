@@ -7,24 +7,30 @@
   import { connectAiAgent, disconnectAiAgent, PROVIDER_DEFAULTS, providerFormatHelp } from '../ai/ai';
   import { agentLabel } from '../../models/interaction-model.mjs';
   import { tauriService } from '../../services/tauri';
-  import { SECTORS, type SectorId, type SettingsSection } from '../../app/config';
+  import { FONT_PRESETS, SECTORS, type FontPreset, type SectorId, type SettingsSection } from '../../app/config';
   import {
     activeModal,
     activePage,
     aiBusy,
     aiStatusMessage,
+    authUser,
     configureAppShortcuts,
     connectedAgent,
     fontStatus,
     notify,
+    openLoginScreen,
+    openPreferencesOnboarding,
     prefs,
     radialShown,
     reactMascot,
     savePrefs,
     setCornerMode,
+    setFontPreset,
     setSector,
+    setTheme,
     settingsSection,
     shortcutError,
+    signOutAccount,
     systemName,
     updatePrefs,
     updaterStatus
@@ -308,6 +314,24 @@
         </label>
       </Card>
 
+      <Card title="Conta e acesso">
+        <p class="small" style="margin:0 0 8px;">
+          {#if $authUser}
+            Conectado via Supabase: <strong>{$authUser.email}</strong>
+          {:else}
+            Usando <strong>conta local</strong> neste computador.
+          {/if}
+        </p>
+        <div class="position-buttons">
+          {#if $authUser}
+            <Button variant="secondary" onclick={() => void signOutAccount()}>Sair da conta</Button>
+          {:else}
+            <Button variant="secondary" onclick={openLoginScreen}>Fazer login (Supabase)</Button>
+          {/if}
+          <Button variant="secondary" onclick={openPreferencesOnboarding}>Preferências iniciais</Button>
+        </div>
+      </Card>
+
       <Card title="Perfil e setor">
         <label class="field-label" style="margin-top:2px;" for="user-name">NOME DE EXIBIÇÃO</label>
         <input
@@ -367,22 +391,22 @@
         </div>
       </Card>
     {:else if $settingsSection === 'window'}
-      <Card title="Posição habitual" description="Dois cliques no cabeçalho trazem o Janus de volta ou ajustam o tamanho.">
+      <Card title="Posição da janela" description="Por padrão o Janus fica exatamente onde você deixar. Se preferir, ajuste para um canto fixo.">
         <label class="field-label" style="margin-top:4px;" for="anchor">ONDE FICAR</label>
         <select
           id="anchor"
           value={$prefs.anchor}
           onchange={(e) => void handleAnchorChange((e.currentTarget as HTMLSelectElement).value)}
         >
+          <option value="custom">Onde eu deixar (padrão · livre)</option>
           <option value="top-right">Canto superior direito</option>
           <option value="top-left">Canto superior esquerdo</option>
           <option value="bottom-right">Canto inferior direito</option>
           <option value="bottom-left">Canto inferior esquerdo</option>
-          <option value="custom">Posição que eu salvei</option>
         </select>
         <div class="position-buttons">
           <Button variant="secondary" onclick={() => void handleRememberPosition()}>Guardar posição atual</Button>
-          <Button variant="secondary" onclick={() => void dockWindow(true)}>Voltar à posição habitual</Button>
+          <Button variant="secondary" onclick={() => void dockWindow(true)}>Voltar à posição salva</Button>
         </div>
       </Card>
 
@@ -420,6 +444,18 @@
       <Card title="Aparência">
         <label class="toggle">
           <span>
+            <strong>Tema escuro</strong>
+            <small>Alterna entre o tema claro suave e o tema escuro.</small>
+          </span>
+          <input
+            id="settings-dark-toggle"
+            type="checkbox"
+            checked={$prefs.theme === 'dark'}
+            onchange={(e) => setTheme((e.currentTarget as HTMLInputElement).checked ? 'dark' : 'light')}
+          />
+        </label>
+        <label class="toggle">
+          <span>
             <strong>Cantos arredondados</strong>
             <small>Desative para usar cantos quadrados retos.</small>
           </span>
@@ -444,6 +480,18 @@
               })}
           />
         </label>
+
+        <label class="field-label" style="margin-top:10px;" for="settings-font-preset">FONTE DA INTERFACE</label>
+        <select
+          id="settings-font-preset"
+          aria-label="Fonte da interface"
+          value={$prefs.fontPreset}
+          onchange={(e) => setFontPreset((e.currentTarget as HTMLSelectElement).value as FontPreset)}
+        >
+          {#each FONT_PRESETS as preset (preset.id)}
+            <option value={preset.id}>{preset.label}</option>
+          {/each}
+        </select>
 
         <label class="range-label" for="opacity" style="display:flex;justify-content:space-between;font-size:11px;margin-top:12px;">
           <span>Opacidade do painel</span>

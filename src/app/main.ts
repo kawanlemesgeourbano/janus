@@ -11,6 +11,7 @@ import App from './App.svelte';
 import baseCatalog from '../models/catalog.json';
 import { dragSurface, welcomeKey } from '../models/interaction-model.mjs';
 import { tauriService } from '../services/tauri';
+import { supabaseService } from '../services/supabase';
 import { createUpdaterController } from '../services/updater';
 import { createPluginController } from '../modules/plugins/plugin-manager';
 import { createModuleRegistry, modulesMessage } from '../modules/plugins/registry';
@@ -22,6 +23,7 @@ import {
   activeModal,
   aiBusy,
   aiStatusMessage,
+  authUser,
   botEngine,
   catalog,
   chatOpen,
@@ -32,6 +34,7 @@ import {
   greetingTick,
   groups,
   notify,
+  onboardingStage,
   pluginStatus,
   prefs,
   radialRoute,
@@ -389,6 +392,9 @@ async function boot() {
       moveTimer = window.setTimeout(() => {
         updatePrefs((draft) => {
           draft.lastPosition = { x: p.x, y: p.y };
+          if (draft.anchor === 'custom') {
+            draft.position = { x: p.x, y: p.y };
+          }
         });
       }, 200);
     });
@@ -414,11 +420,25 @@ async function boot() {
   await pluginController.init();
   await moduleRegistry.init();
   await fontController.init();
-  if (!get(prefs).sectorChosen) {
-    activeModal.set('sector-onboarding');
+
+  // Restore Supabase session (if configured) and decide initial opening screen
+  const sessionUser = await supabaseService.getSession();
+  authUser.set(sessionUser);
+  supabaseService.onAuthChange((user) => {
+    authUser.set(user);
+  });
+
+  const currentPrefs = get(prefs);
+  if (!currentPrefs.onboardingCompleted) {
+    onboardingStage.set('welcome');
+  } else if (currentPrefs.authMode === 'supabase' && !sessionUser) {
+    onboardingStage.set('welcome');
+  } else {
+    onboardingStage.set('done');
   }
+
   if (tauriService.isNative) {
-    if (!get(pluginStatus).enabled && get(prefs).hover && get(prefs).sectorChosen) {
+    if (!get(pluginStatus).enabled && get(prefs).hover && get(onboardingStage) === 'done') {
       await setCompact(true);
     }
     await tauriService.showWindow();

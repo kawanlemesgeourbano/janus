@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 import { sanitizePrefs } from '../src/app/config.ts';
+import { isSupabaseConfigured, translateAuthError } from '../src/services/supabase.ts';
 import { parseModulePlugin } from '../src/models/plugin-model.mjs';
 import { computeRadialFrame } from '../src/modules/radial/radial.ts';
 
@@ -31,6 +32,26 @@ test('corner mode and sector preferences sanitize valid and invalid values safel
   }
   assert.equal(sanitizePrefs({ sector: 'setor-invalido' }, []).prefs.sector, '');
   assert.equal(sanitizePrefs({ sector: '', sectorChosen: true }, []).prefs.sectorChosen, true);
+  assert.equal(sanitizePrefs(null, []).prefs.authMode, '');
+  assert.equal(sanitizePrefs(null, []).prefs.onboardingCompleted, false);
+  assert.equal(sanitizePrefs({ authMode: 'supabase', onboardingCompleted: true }, []).prefs.authMode, 'supabase');
+  assert.equal(sanitizePrefs({ authMode: 'local', onboardingCompleted: true }, []).prefs.onboardingCompleted, true);
+  assert.equal(sanitizePrefs({ authMode: 'invalid' }, []).prefs.authMode, '');
+  assert.equal(sanitizePrefs(null, []).prefs.theme, 'light');
+  assert.equal(sanitizePrefs({ theme: 'dark' }, []).prefs.theme, 'dark');
+  assert.equal(sanitizePrefs({ theme: 'neon' }, []).prefs.theme, 'light');
+  assert.equal(sanitizePrefs(null, []).prefs.fontPreset, 'jetbrains');
+  assert.equal(sanitizePrefs({ fontPreset: 'classic' }, []).prefs.fontPreset, 'classic');
+  assert.equal(sanitizePrefs({ fontPreset: 'unknown' }, []).prefs.fontPreset, 'jetbrains');
+  assert.equal(sanitizePrefs(null, []).prefs.anchor, 'custom');
+});
+
+test('supabase auth service translates errors to clear Portuguese messages and handles missing config safely', () => {
+  assert.equal(isSupabaseConfigured, false);
+  assert.ok(translateAuthError('Invalid login credentials').includes('E-mail ou senha incorretos'));
+  assert.ok(translateAuthError('Email not confirmed').includes('Confirme seu e-mail'));
+  assert.ok(translateAuthError('User already registered').includes('já possui uma conta'));
+  assert.ok(translateAuthError('Failed to fetch').includes('Sem conexão'));
 });
 
 test('operational AI context packs divergences, parameters, sector focus, and keyword-matched PDF excerpts', () => {

@@ -48,12 +48,18 @@ jobs:
         run: npm test
 
       - name: Build frontend
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: npm run build
 
       - name: Run Rust unit tests (Windows native)
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked
 
       - name: Build Windows portable executable
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: npm run tauri build -- --no-bundle
 
       - name: Package portable ZIP
@@ -80,12 +86,12 @@ jobs:
           cat <<'EOF' > release-out/notes.md
           Pacote portátil Windows compilado nativamente (MSVC).
 
-          - Fonte padrão atualizada para **JetBrains Mono** embutida localmente (com licença OFL).
-          - Menu circular com abertura/fechamento automático no hover (sem botão manual), módulos com profundidade e aba de Divergências adaptada com barra compacta.
-          - Controles de janela reorganizados no padrão desktop (`Fixar | Minimizar · Maximizar · Fechar`).
-          - Seleção de setor na primeira abertura e ajuste em **Configurações → Geral**; cantos arredondados como chave simples em **Configurações → Janela**.
-          - Chat do Janus configurado para ler automaticamente divergências, parâmetros, orientações por categoria, trechos do PDF e setor do projeto ativo ao conectar uma chave de IA.
-          - Dados locais em `%LOCALAPPDATA%\Janus\dados` (sem administrador), arquivos auxiliares ocultos e atualizador portátil endurecido.
+          - Nova **tela de abertura animada** com escolha clara entre **Conta online (Supabase)** (entrar, criar conta, *Esqueci minha senha* e reenvio de confirmação) e **Conta local**.
+          - Nova **tela de preferências iniciais** com nome de exibição, setor de atuação, ajudas, personagem animado, sons e menus expansíveis de **Aparência** (*Tema escuro*, *Cantos arredondados*, *Opacidade* e escolha de fonte **JetBrains Mono** ou **Clássica Segoe UI**) e **Janela** (*Painel fixado* e posição livre).
+          - **Tema escuro** completo em toda a interface, modais, chat e menu circular.
+          - Posição da janela alterada por padrão para lembrar exatamente **onde o usuário deixar** (com opção de ajuste para cantos fixos em Configurações).
+          - Menu circular com abertura/fechamento automático no hover, profundidade nos módulos e aba de Divergências adaptada.
+          - Controles de janela no padrão desktop (`Fixar | Minimizar · Maximizar · Fechar`) e chat contextualizado lendo divergências, parâmetros, PDF e setor do projeto ativo.
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-out/Janus-Windows-portatil.zip release-out/Janus-SHA256.txt --clobber

@@ -2,12 +2,31 @@
 import { validProject, mergeProjects } from '../models/project-ui.mjs';
 import { welcomeText } from '../models/interaction-model.mjs';
 
-export const APP_VERSION = '1.0a.10';
+export const APP_VERSION = '2.0a.1';
 export const STORAGE_PREFS_KEY = 'janus.preferences';
 
 export type CornerMode = 'rounded' | 'square';
+export type ThemeMode = 'light' | 'dark';
+export type FontPreset = 'jetbrains' | 'classic';
 export type CopyMode = 'copy' | 'paste';
+export type AuthMode = '' | 'local' | 'supabase';
 export type SectorId = '' | 'producao' | 'controle-qualidade' | 'atendimento-externo' | 'gerencia';
+
+export const FONT_PRESETS: { id: FontPreset; label: string; detail: string; family: string }[] = [
+  {
+    id: 'jetbrains',
+    label: 'JetBrains Mono',
+    detail: 'Fonte técnica monoespaçada (padrão atual).',
+    family: "'JetBrains Mono', 'Segoe UI', system-ui, monospace"
+  },
+  {
+    id: 'classic',
+    label: 'Clássica (Segoe UI)',
+    detail: 'Fonte original limpa do sistema.',
+    family: "'Segoe UI', system-ui, sans-serif"
+  }
+];
+
 export const SECTORS: { id: Exclude<SectorId, ''>; label: string }[] = [
   { id: 'producao', label: 'Produção' },
   { id: 'controle-qualidade', label: 'Controle de Qualidade' },
@@ -43,8 +62,12 @@ export type City = {
 export type Prefs = {
   settingsVersion: number;
   name: string;
+  authMode: AuthMode;
+  onboardingCompleted: boolean;
   sector: SectorId;
   sectorChosen: boolean;
+  theme: ThemeMode;
+  fontPreset: FontPreset;
   anchor: string;
   position?: { x: number; y: number };
   lastPosition?: { x: number; y: number };
@@ -76,16 +99,20 @@ export type Prefs = {
 export const EMPTY_PROJECT: City = { id: '', name: 'Nenhum projeto', source: '', items: [] };
 
 export const DEFAULT_PREFS: Prefs = {
-  settingsVersion: 14,
+  settingsVersion: 16,
   showHelp: true,
   autoGreeting: true,
   showDivergences: true,
   showParameters: true,
   showPickerGuidance: true,
   name: '',
+  authMode: '',
+  onboardingCompleted: false,
   sector: '',
   sectorChosen: false,
-  anchor: 'top-right',
+  theme: 'light',
+  fontPreset: 'jetbrains',
+  anchor: 'custom',
   smartTransparency: true,
   corners: 'rounded',
   customCities: [],
@@ -118,6 +145,12 @@ export function sanitizePrefs(saved: unknown, baseCatalog: City[]): { prefs: Pre
   mergedCatalog = mergeProjects(baseCatalog, next.customCities) as City[];
 
   if (typeof s.name === 'string') next.name = s.name.slice(0, 100);
+  if (s.authMode === 'local' || s.authMode === 'supabase' || s.authMode === '') {
+    next.authMode = s.authMode;
+  }
+  if (typeof s.onboardingCompleted === 'boolean') {
+    next.onboardingCompleted = s.onboardingCompleted;
+  }
   if (typeof s.sector === 'string' && VALID_SECTORS.has(s.sector)) {
     next.sector = s.sector as SectorId;
   }
@@ -125,6 +158,12 @@ export function sanitizePrefs(saved: unknown, baseCatalog: City[]): { prefs: Pre
     next.sectorChosen = s.sectorChosen;
   } else if (next.sector) {
     next.sectorChosen = true;
+  }
+  if (s.theme === 'light' || s.theme === 'dark') {
+    next.theme = s.theme;
+  }
+  if (s.fontPreset === 'jetbrains' || s.fontPreset === 'classic') {
+    next.fontPreset = s.fontPreset;
   }
   if (typeof s.anchor === 'string' && ['top-right', 'top-left', 'bottom-left', 'bottom-right', 'custom'].includes(s.anchor)) {
     next.anchor = s.anchor;
@@ -180,6 +219,7 @@ export function sanitizePrefs(saved: unknown, baseCatalog: City[]): { prefs: Pre
 
   if (!s.settingsVersion) next.sound = true;
   if (!s.settingsVersion || s.settingsVersion < 11) next.hover = true;
+  if ((!s.settingsVersion || s.settingsVersion < 16) && next.anchor === 'top-right') next.anchor = 'custom';
   if (typeof s.city === 'string' && mergedCatalog.some((c) => c.id === s.city)) next.city = s.city;
   if (typeof s.prefix === 'string' && ['Control+Shift', 'Alt+Shift'].includes(s.prefix)) next.prefix = s.prefix;
   if (Number.isFinite(s.opacity)) next.opacity = Math.max(0, Math.min(100, Number(s.opacity)));

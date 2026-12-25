@@ -17,10 +17,10 @@
   display: flex;
   flex-direction: column;
   background: rgba(var(--paper-rgb), var(--opacity));
-  border: 1px solid rgba(214, 213, 204, var(--opacity));
+  border: 1px solid rgba(var(--border-shell-rgb), var(--opacity));
   border-radius: var(--radius-shell);
   overflow: hidden;
-  box-shadow: 0 6px 22px rgba(24, 47, 56, calc(var(--opacity) * 0.1));
+  box-shadow: 0 6px 22px rgba(10, 22, 32, calc(var(--opacity) * 0.16));
   position: relative;
   transition: border-radius 0.2s ease, background 0.22s ease;
 }
@@ -49,7 +49,7 @@
   align-items: center;
   padding: 6px 8px 6px 10px;
   border-bottom: 1px solid var(--border-subtle);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(232, 231, 222, 0.22));
+  background: var(--surface-topbar);
   user-select: none;
   cursor: grab;
   gap: 6px;
@@ -120,9 +120,9 @@
   gap: 4px;
   padding: 2px;
   border-radius: var(--radius-sm);
-  background: rgba(246, 245, 238, 0.72);
-  border: 1px solid rgba(184, 203, 210, 0.55);
-  box-shadow: 0 1px 3px rgba(24, 47, 56, 0.06);
+  background: var(--surface-chrome);
+  border: 1px solid var(--border-control);
+  box-shadow: 0 1px 3px rgba(10, 22, 32, 0.08);
   z-index: 2;
 }
 
@@ -147,19 +147,19 @@
 }
 
 .window-actions .win-ctrl:hover:not(:disabled) {
-  background: rgba(60, 98, 124, 0.12);
+  background: var(--accent-soft);
   color: var(--ink-primary);
 }
 
 .window-actions .win-pin.selected {
   background: var(--accent) !important;
-  color: #ffffff !important;
+  color: var(--accent-ink) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .window-actions .win-pin.selected:hover:not(:disabled) {
   background: var(--accent-hover) !important;
-  color: #ffffff !important;
+  color: var(--accent-ink) !important;
 }
 
 .window-actions .win-close:hover:not(:disabled) {
@@ -203,6 +203,23 @@
   align-self: center;
 }
 
+/* Slim draggable window chrome during Welcome / Preferences onboarding */
+.onboarding-active .topbar {
+  height: 40px;
+  border-bottom: 0;
+  background: transparent;
+  padding: 6px 8px 0;
+}
+
+.onboarding-active .topbar-left,
+.onboarding-active .brand {
+  display: none !important;
+}
+
+.onboarding-active .window-actions {
+  align-self: center;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Main Responsive Body: Single column (< 760px) -> Sidebar + Workspace (>= 760px) */
 /* -------------------------------------------------------------------------- */
@@ -227,7 +244,7 @@
     width: var(--sidebar-width);
     flex-shrink: 0;
     border-right: 1px solid var(--border-subtle);
-    background: rgba(232, 232, 223, 0.55);
+    background: var(--surface-sidebar);
     padding: 16px 14px;
     gap: 14px;
     overflow-y: auto;
@@ -438,7 +455,7 @@
 
 .tabs > button span {
   font-size: 9.5px;
-  background: #e4e8e1;
+  background: var(--surface-group-head);
   border-radius: var(--radius-xs);
   padding: 2px 5px;
   margin-left: 3px;
@@ -458,17 +475,17 @@
   gap: 5px;
   padding: 5px 9px;
   border-radius: var(--radius-sm);
-  border: 1px solid #a7bdc9;
-  background: linear-gradient(110deg, #d5e3eb, #edf1ee);
-  color: #2f5671;
+  border: 1px solid var(--border-control);
+  background: var(--surface-plugins-btn);
+  color: var(--accent);
   font-weight: 650;
   font-size: 10.5px;
   white-space: nowrap;
 }
 
 .plugins-launch:hover {
-  background: linear-gradient(110deg, #c8dce8, #e7edec);
-  border-color: #7c9db1;
+  background: var(--surface-plugins-btn-hover);
+  border-color: var(--border-accent);
 }
 
 .plugins-launch-mark {
@@ -477,8 +494,8 @@
   width: 17px;
   height: 17px;
   border-radius: var(--radius-xs);
-  background: #3f6680;
-  color: #fff;
+  background: var(--accent);
+  color: var(--accent-ink);
   font-size: 14px;
   line-height: 1;
 }
@@ -717,7 +734,7 @@
   background: var(--surface-control);
   border: 1px solid var(--border-control);
   border-radius: var(--radius-xs);
-  color: #3f6074;
+  color: var(--accent);
   max-width: 115px;
   white-space: nowrap;
   overflow: hidden;
@@ -729,8 +746,8 @@
 }
 
 .shortcut-chip.unavailable {
-  color: #996445;
-  border-color: #d8bfa7;
+  color: var(--danger);
+  border-color: var(--danger);
 }
 
 .guidance-document {
@@ -738,15 +755,15 @@
   place-items: center;
   width: 27px;
   height: 27px;
-  border: 1px solid #c9d3d5;
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-xs);
-  background: #e9edeb;
-  color: #4d7085;
+  background: var(--surface-chip);
+  color: var(--accent);
 }
 
 .guidance-document:hover {
-  background: #d5e2e7;
-  border-color: #8faab9;
+  background: var(--surface-chip-hover);
+  border-color: var(--border-accent);
 }
 
 .group-items {
@@ -761,8 +778,8 @@
   width: 100%;
   padding: 10px 11px;
   text-align: left;
-  border-bottom: 1px solid #dfded5;
-  background: #f7f6f0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-sub-row);
   line-height: 1.48;
   transition: background 0.14s ease;
 }
@@ -772,7 +789,7 @@
 }
 
 .sub-divergence:hover {
-  background: #e7ecef;
+  background: var(--surface-sub-row-hover);
 }
 
 .sub-number {
@@ -861,8 +878,8 @@
   height: 28px;
   font-size: 10px;
   border-radius: var(--radius-sm);
-  background: #e1e9e9;
-  color: #5b7988;
+  background: var(--surface-control);
+  color: var(--accent);
 }
 
 .guidance-text {
@@ -875,7 +892,7 @@
 .guidance-line {
   margin: 0 0 10px;
   padding-bottom: 10px;
-  border-bottom: 1px solid #e5e7dd;
+  border-bottom: 1px solid var(--border-subtle);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -888,7 +905,7 @@
 
 .guidance-line strong {
   font-weight: 700;
-  color: #2b4e67;
+  color: var(--accent);
 }
 
 /* Plugins page */
@@ -1109,20 +1126,20 @@ footer.app-footer {
 
 .chat-message-user {
   margin-left: auto;
-  background: #dfe9ef;
-  border-color: #c5d8e3;
+  background: var(--accent-soft);
+  border-color: var(--border-control);
 }
 
 .chat-message-error {
   background: var(--danger-bg);
-  border-color: #dec6b6;
+  border-color: var(--danger);
 }
 
 .chat-author {
   display: block;
   font-size: 9px;
   font-weight: 650;
-  color: #627f90;
+  color: var(--accent);
   margin-bottom: 4px;
 }
 

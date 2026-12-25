@@ -14,9 +14,11 @@ import type { Layout, PluginStatus } from '../modules/plugins/plugin-manager';
 import type { FontState } from '../modules/fonts/fonts';
 import type { UpdaterViewState } from '../services/updater';
 import { tauriService, type AgentConfig } from '../services/tauri';
+import { supabaseService, type AuthUser } from '../services/supabase';
 import {
   DEFAULT_PREFS,
   EMPTY_PROJECT,
+  SECTORS,
   STORAGE_PREFS_KEY,
   type ActiveModal,
   type City,
@@ -25,6 +27,7 @@ import {
   type Item,
   type PageId,
   type Prefs,
+  type SectorId,
   type SettingsSection
 } from './config';
 
@@ -35,6 +38,11 @@ export const botEngine = new BotEngine();
 export const prefs = writable<Prefs>(structuredClone(DEFAULT_PREFS));
 export const catalog = writable<City[]>(structuredClone(baseCatalog as City[]));
 export const systemName = writable('');
+
+// Auth & onboarding lifecycle
+export type OnboardingStage = 'done' | 'welcome' | 'preferences';
+export const onboardingStage = writable<OnboardingStage>('done');
+export const authUser = writable<AuthUser | null>(null);
 
 // Layout & navigation state
 export const activePage = writable<PageId>('divergences');
@@ -263,6 +271,24 @@ export function setCornerMode(mode: CornerMode) {
   reactMascot('wink', 'toggle');
 }
 
+// Theme toggle (light <-> dark)
+export function setTheme(mode: Prefs['theme']) {
+  if (get(prefs).theme === mode) return;
+  updatePrefs((p) => {
+    p.theme = mode;
+  });
+  reactMascot(mode === 'dark' ? 'focused' : 'happy', 'toggle');
+}
+
+// Base font preset toggle (jetbrains <-> classic Segoe UI)
+export function setFontPreset(preset: Prefs['fontPreset']) {
+  if (get(prefs).fontPreset === preset) return;
+  updatePrefs((p) => {
+    p.fontPreset = preset;
+  });
+  reactMascot('happy', 'toggle');
+}
+
 // Sector selection (persisted for per-sector customization and contextual AI)
 export function setSector(sector: Prefs['sector']) {
   if (get(prefs).sector === sector && get(prefs).sectorChosen) return;
@@ -271,6 +297,68 @@ export function setSector(sector: Prefs['sector']) {
     p.sectorChosen = true;
   });
   reactMascot(sector ? 'proud' : 'happy', 'toggle');
+}
+
+// Auth & onboarding transitions
+export function startLocalAccount() {
+  const alreadyOnboarded = get(prefs).onboardingCompleted;
+  updatePrefs((p) => {
+    p.authMode = 'local';
+  });
+  onboardingStage.set(alreadyOnboarded ? 'done' : 'preferences');
+  reactMascot('wave', 'navigate');
+}
+
+export function completeSupabaseAuth(user: AuthUser) {
+  const alreadyOnboarded = get(prefs).onboardingCompleted;
+  authUser.set(user);
+  updatePrefs((p) => {
+    p.authMode = 'supabase';
+    if (!p.name && user.displayName) {
+      p.name = user.displayName.slice(0, 100);
+    }
+  });
+  onboardingStage.set(alreadyOnboarded ? 'done' : 'preferences');
+  reactMascot('celebrate', 'connected');
+  notify(`Bem-vindo, ${user.displayName || user.email}!`);
+}
+
+export function completeOnboardingPreferences(sector: SectorId) {
+  const label = SECTORS.find((s) => s.id === sector)?.label ?? '';
+  updatePrefs((p) => {
+    p.sector = sector;
+    p.sectorChosen = true;
+    p.onboardingCompleted = true;
+  });
+  onboardingStage.set('done');
+  reactMascot('proud', 'proud');
+  if (label) {
+    notify(`Tudo pronto! Setor: ${label}.`);
+  }
+}
+
+export function openLoginScreen() {
+  activeModal.set(null);
+  onboardingStage.set('welcome');
+  Sound.play('navigate');
+}
+
+export function openPreferencesOnboarding() {
+  activeModal.set(null);
+  onboardingStage.set('preferences');
+  Sound.play('navigate');
+}
+
+export async function signOutAccount() {
+  await supabaseService.signOut();
+  authUser.set(null);
+  updatePrefs((p) => {
+    p.authMode = '';
+  });
+  activeModal.set(null);
+  onboardingStage.set('welcome');
+  reactMascot('wave', 'navigate');
+  notify('Você saiu da conta.');
 }
 
 // Divergence group expand/collapse controls

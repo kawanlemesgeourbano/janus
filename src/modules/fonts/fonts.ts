@@ -75,7 +75,7 @@ export function createFontController(onStatus: (state: FontState) => void) {
     const previous = faces.get(role);
     if (previous) document.fonts.delete(previous);
     faces.delete(role);
-    document.documentElement.style.setProperty(`--font-${role}`, defaultFamily);
+    document.documentElement.style.removeProperty(`--font-${role}`);
   };
 
   async function loadFace(role: FontRole, font: FontRecord) {

@@ -1,14 +1,20 @@
-/* Layer 1: Design tokens — typography, surfaces, accents, opacity, and corner geometry. */
+/* Layer 1: Design tokens — typography presets, light/dark themes, surfaces, accents, opacity, and corner geometry. */
 :root {
-  /* Semantic typography slots (overridable by optional Fontes plugin) */
+  /* Semantic typography slots (overridable by Font Preset or optional Fontes plugin) */
   --font-title: 'JetBrains Mono', 'Segoe UI', system-ui, monospace;
   --font-subtitle: 'JetBrains Mono', 'Segoe UI', system-ui, monospace;
   --font-body: 'JetBrains Mono', 'Segoe UI', system-ui, monospace;
   font-synthesis: weight style;
 
-  /* Surfaces & ink */
+  /* Light theme surfaces & ink */
   --paper-rgb: 238, 237, 228;
+  --border-shell-rgb: 214, 213, 204;
   --surface-shell: rgba(var(--paper-rgb), var(--opacity));
+  --surface-topbar: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(232, 231, 222, 0.22));
+  --surface-chrome: rgba(246, 245, 238, 0.72);
+  --surface-sidebar: rgba(232, 232, 223, 0.55);
+  --surface-modal: #eeede5;
+  --surface-modal-header: #f2f1e9;
   --surface-card: #f6f5ee;
   --surface-card-strong: #f9f8f1;
   --surface-header: #e8e7de;
@@ -16,6 +22,13 @@
   --surface-control: #e2e8e9;
   --surface-control-hover: #d3e1e7;
   --surface-input: #f8f7f1;
+  --surface-group-head: #e4e8e1;
+  --surface-sub-row: #f7f6f0;
+  --surface-sub-row-hover: #e7ecef;
+  --surface-chip: #e9edeb;
+  --surface-chip-hover: #d5e2e7;
+  --surface-plugins-btn: linear-gradient(110deg, #d5e3eb, #edf1ee);
+  --surface-plugins-btn-hover: linear-gradient(110deg, #c8dce8, #e7edec);
 
   --border-subtle: #d6d5cc;
   --border-card: #d2d7d2;
@@ -53,7 +66,59 @@
   --sidebar-width: 248px;
 }
 
-/* Crisp square corners mode (toggleable in Settings & quick controls) */
+/* Classic original system typography preset */
+[data-font='classic'] {
+  --font-title: 'Segoe UI', system-ui, sans-serif;
+  --font-subtitle: 'Segoe UI', system-ui, sans-serif;
+  --font-body: 'Segoe UI', system-ui, sans-serif;
+}
+
+/* Refined Dark Theme */
+[data-theme='dark'] {
+  color-scheme: dark;
+  --paper-rgb: 22, 28, 36;
+  --border-shell-rgb: 54, 68, 84;
+  --surface-shell: rgba(var(--paper-rgb), var(--opacity));
+  --surface-topbar: linear-gradient(180deg, rgba(35, 45, 58, 0.72), rgba(22, 28, 36, 0.35));
+  --surface-chrome: rgba(34, 44, 56, 0.85);
+  --surface-sidebar: rgba(17, 22, 29, 0.72);
+  --surface-modal: #18202a;
+  --surface-modal-header: #1e2835;
+  --surface-card: #1d2632;
+  --surface-card-strong: #222d3b;
+  --surface-header: #1b2430;
+  --surface-muted: #1a222c;
+  --surface-control: #273444;
+  --surface-control-hover: #324357;
+  --surface-input: #151c24;
+  --surface-group-head: #243040;
+  --surface-sub-row: #1b2430;
+  --surface-sub-row-hover: #253445;
+  --surface-chip: #253343;
+  --surface-chip-hover: #304358;
+  --surface-plugins-btn: linear-gradient(110deg, #243a4d, #1f2d3b);
+  --surface-plugins-btn-hover: linear-gradient(110deg, #2c475e, #253747);
+
+  --border-subtle: #2e3c4d;
+  --border-card: #324255;
+  --border-control: #3f556d;
+  --border-accent: #6399be;
+
+  --ink-primary: #e8eef4;
+  --ink-secondary: #b7c6d4;
+  --ink-muted: #8a9cad;
+  --ink-subtle: #6e8194;
+
+  --accent: #69a6cf;
+  --accent-hover: #82b8dc;
+  --accent-soft: rgba(105, 166, 207, 0.18);
+  --accent-ink: #0e161f;
+  --danger: #f08a73;
+  --danger-bg: rgba(196, 68, 48, 0.22);
+  --success: #6bc49c;
+}
+
+/* Crisp square corners mode */
 [data-corners='square'] {
   --radius-shell: 2px;
   --radius-modal: 2px;

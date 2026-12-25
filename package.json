@@ -1,6 +1,6 @@
 {
   "name": "janus-agi",
-  "version": "1.0.10-alpha.1",
+  "version": "2.0.1-alpha.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,6 +11,7 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
     "@tauri-apps/api": "^2",
     "pdfjs-dist": "^6.4.299"
   },

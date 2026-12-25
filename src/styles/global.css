@@ -206,9 +206,9 @@ input[type='file'] {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 11px 0;
+  padding: 10px 0;
   gap: 12px;
-  border-bottom: 1px solid #e3e6de;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .toggle:last-child {
@@ -237,7 +237,7 @@ input[type='file'] {
   height: 18px;
   flex-shrink: 0;
   border-radius: var(--radius-pill);
-  background: #c7d0cb;
+  background: var(--border-control);
   position: relative;
   transition: background 0.18s ease;
 }

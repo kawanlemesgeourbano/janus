@@ -11,7 +11,7 @@
   import CategoryPickerModal from '../modules/dialogs/CategoryPickerModal.svelte';
   import ShortcutEditorModal from '../modules/dialogs/ShortcutEditorModal.svelte';
   import InfoModals from '../modules/dialogs/InfoModals.svelte';
-  import SectorOnboardingModal from '../modules/dialogs/SectorOnboardingModal.svelte';
+  import OnboardingFlow from '../modules/onboarding/OnboardingFlow.svelte';
   import type { FontRole } from '../modules/fonts/fonts';
   import { applyActiveThemeModules, installedModules } from '../modules/plugins/registry';
   import { Sound } from '../modules/avatar/sound';
@@ -21,6 +21,7 @@
     chatOpen,
     compact,
     maximized,
+    onboardingStage,
     pickerState,
     prefs,
     radialRoute,
@@ -65,11 +66,13 @@
     };
   });
 
-  // Reactive visual token + modular theme sync
+  // Reactive visual token + theme + font preset + modular theme sync
   $effect(() => {
     document.documentElement.style.setProperty('--opacity', String($prefs.opacity / 100));
     document.documentElement.style.setProperty('--content-opacity', String($prefs.divergenceOpacity / 100));
     document.documentElement.dataset.corners = $prefs.corners;
+    document.documentElement.dataset.theme = $prefs.theme;
+    document.documentElement.dataset.font = $prefs.fontPreset;
     document.body.classList.toggle('no-help', !$prefs.showHelp);
     Sound.enabled = $prefs.sound;
     applyActiveThemeModules($installedModules, $prefs.sector);
@@ -77,6 +80,7 @@
 
   function handleMouseEnter() {
     window.clearTimeout(foldTimer);
+    if ($onboardingStage !== 'done') return;
     if ($radialShown) {
       enterRadialHover();
       return;
@@ -87,6 +91,7 @@
   }
 
   function handleMouseLeave() {
+    if ($onboardingStage !== 'done') return;
     if ($radialShown) {
       leaveRadialHover();
       return;
@@ -120,24 +125,27 @@
   bind:this={rootEl}
   class={[
     'app-root',
-    $compact && 'compact',
-    $chatOpen && 'chatting',
+    $onboardingStage !== 'done' && 'onboarding-active',
+    $compact && $onboardingStage === 'done' && 'compact',
+    $chatOpen && $onboardingStage === 'done' && 'chatting',
     $prefs.smartTransparency && 'smart-transparency',
     !$prefs.showHelp && 'no-help',
-    $radialShown && 'radial-mode',
-    $pickerState.active && 'picking',
-    $activePage === 'plugins' && 'plugins-open',
-    !tauriService.isNative && !$maximized && !$radialShown && 'web-compact'
+    $radialShown && $onboardingStage === 'done' && 'radial-mode',
+    $pickerState.active && $onboardingStage === 'done' && 'picking',
+    $activePage === 'plugins' && $onboardingStage === 'done' && 'plugins-open',
+    !tauriService.isNative && !$maximized && !($radialShown && $onboardingStage === 'done') && 'web-compact'
   ]}
   data-corners={$prefs.corners}
-  data-radial-page={$radialShown ? $radialRoute : undefined}
+  data-radial-page={$radialShown && $onboardingStage === 'done' ? $radialRoute : undefined}
   onmouseenter={handleMouseEnter}
   onmouseleave={handleMouseLeave}
 >
   <main class="shell">
     <Header />
 
-    {#if $chatOpen}
+    {#if $onboardingStage !== 'done'}
+      <OnboardingFlow />
+    {:else if $chatOpen}
       <ChatView />
     {:else}
       <div class="shell-body">
@@ -152,7 +160,9 @@
       </div>
     {/if}
 
-    <RadialMenu />
+    {#if $onboardingStage === 'done'}
+      <RadialMenu />
+    {/if}
     <Notifications />
   </main>
 
@@ -167,7 +177,6 @@
   <CategoryPickerModal />
   <ShortcutEditorModal />
   <InfoModals />
-  <SectorOnboardingModal />
 </div>
 
 <style>

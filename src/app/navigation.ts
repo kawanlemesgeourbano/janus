@@ -75,10 +75,17 @@ export function syncRadialAgentName() {
 export async function dockWindow(home = true) {
   if (!tauriService.isNative) return;
   const $prefs = get(prefs);
+  const savedPos = home ? ($prefs.position ?? $prefs.lastPosition) : ($prefs.lastPosition ?? $prefs.position);
+
+  // In default free mode ('custom') with no prior saved coordinates, keep the current/centered window position.
+  if ($prefs.anchor === 'custom' && !savedPos) {
+    return;
+  }
+
+  const targetAnchor = home ? $prefs.anchor : savedPos ? 'custom' : $prefs.anchor;
   movingProgrammatically = true;
   try {
-    const p = home ? $prefs.position : $prefs.lastPosition;
-    await tauriService.dockWindow(home ? $prefs.anchor : p ? 'custom' : $prefs.anchor, p?.x ?? null, p?.y ?? null);
+    await tauriService.dockWindow(targetAnchor, savedPos?.x ?? null, savedPos?.y ?? null);
   } finally {
     movingProgrammatically = false;
   }
@@ -86,6 +93,9 @@ export async function dockWindow(home = true) {
     const p = await tauriService.outerPosition();
     updatePrefs((draft) => {
       draft.lastPosition = { x: p.x, y: p.y };
+      if (draft.anchor === 'custom') {
+        draft.position = { x: p.x, y: p.y };
+      }
     });
   }
 }
