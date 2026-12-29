@@ -97,5 +97,33 @@ As verificações automatizadas (Python, Node, Svelte/Vite e `cargo test`) cobre
 1. Instalar, ativar, desativar (confirmando retorno ao `ChatView` clássico e encerramento do processo Python no Gerenciador de Tarefas) e remover o plugin em **Plugins+**.
 2. Configurar uma chave Gemini em **Configurações → Agente IA**, clicar em **Testar** e verificar que a chave não aparece em `dados/`.
 3. Criar o `venv` isolado sem janela de console transitória e iniciar o sidecar Python.
-4. Clicar em **Instalar ponte QGIS**, ativar **Janus QGIS Bridge** no QGIS Desktop e confirmar a listagem de camadas do projeto aberto.
-5. Executar **Auditar divergências**, inspecionar a prévia cartográfica, filtrar registros e confirmar uma exportação em `dados/plugins/janus-ai/exports/`.
+4. Clicar em **Instalar ponte QGIS**, verificar o perfil ativo e o caminho reportado, **reiniciar o QGIS** (se estava aberto), ativar **Janus QGIS Bridge** em *Complementos → Gerenciar e Instalar Complementos* e confirmar a listagem de camadas do projeto aberto.
+5. Executar **Auditar divergências** (inclusive em camadas contendo geometrias problemáticas), confirmar o isolamento por feição (auditoria parcial vs. completa), inspecionar a prévia cartográfica, filtrar registros e confirmar uma exportação em `dados/plugins/janus-ai/exports/`.
+
+---
+
+## 8. Diagnóstico, Estabilização Geoespacial e Descoberta da Ponte QGIS
+
+### 8.1 Descoberta do complemento `janus_qgis_bridge` no QGIS
+Durante os testes reais em Windows, foram identificadas e corrigidas as causas que impediam o complemento de aparecer no Gerenciador de Complementos do QGIS:
+
+1. **`experimental=True` em `metadata.txt`:** por padrão, o QGIS desativa a opção *Mostrar também complementos experimentais*, ocultando silenciosamente plugins marcados como experimentais. O campo foi corrigido para `experimental=False` (com `qgisMinimumVersion=3.22` e `qgisMaximumVersion=4.99`).
+2. **Perfil `default` fixo em código:** o instalador agora lê `%APPDATA%\QGIS\QGIS3\profiles\profiles.ini` (e `QGIS4` quando presente) para descobrir o `defaultProfile` efetivamente ativo e listar todos os perfis existentes, permitindo selecionar o perfil desejado na aba **Projeto & QGIS**.
+3. **Verificação pós-instalação e `QGIS3.ini`:** a instalação é idempotente (não reescreve arquivos idênticos), valida em disco a presença de `__init__.py` (com `classFactory`), `bridge_plugin.py` e todos os campos obrigatórios de `metadata.txt`, além de ler `[PythonPlugins]` em `QGIS3.ini` para distinguir entre *instalado e desativado*, *instalado em outro perfil*, *metadados inválidos*, *versão incompatível* e *ativo*.
+4. **Seis estados explícitos da ponte:**
+   1. `qgis_not_installed` — QGIS não instalado.
+   2. `qgis_closed` — QGIS instalado, mas fechado.
+   3. `bridge_disabled` — QGIS aberto, mas adaptador não instalado ou desativado em `QGIS3.ini`.
+   4. `bridge_unavailable` — Adaptador ativo, mas serviço loopback da ponte não respondeu.
+   5. `connected` — Conexão estabelecida com projeto aberto.
+   6. `standalone` — Modo independente em funcionamento.
+
+### 8.2 Isolamento de erros geométricos por feição
+- Antes de qualquer conversão para Shapely/GEOS, `_diagnose_geometry()` executa validação estrutural pura (nula, vazia, coordenadas não numéricas/NaN/Inf, anel com `< 4` pontos ou `< 3` vértices distintos, anel não fechado, auto-interseção e componentes individuais de `MultiPolygon`).
+- Na leitura de GeoPackage/Shapefile/FlatGeobuf, caso `geopandas.read_file` lance exceção GEOS (como `IllegalArgumentException: Invalid number of points in LinearRing found 2`), o carregador aplica fallback tolerante por feição via `pyogrio.raw.read` + decodificação WKB isolada, preservando as feições válidas e registrando o erro da feição corrompida.
+- `validate_geometries`, `calculate_area_perimeter`, `detect_overlaps`, `compare_attributes` e `build_divergence_table` isolam falhas em `feature_errors`, diferenciam `audit_status: "completa"` de `"parcial"` (`is_complete: false`) e **nunca** corrigem geometrias silenciosamente.
+
+### 8.3 Diagnóstico Python e recomendação Python 3.12
+- O endpoint `/health` (e `/diagnostics`) verifica individualmente `python`, `geoagent`, `strands`, `google-genai`, `shapely` (com versão GEOS), `geopandas`, `pyogrio` (com versão GDAL), `pyproj` e `pandas`, gravando o snapshot de versões em cada execução de ferramenta e em `operations.jsonl`.
+- Versões pré-lançamento como Python 3.14+/3.15.x exibem alerta claro recomendando **Python 3.12** (com detecção automática de `py -3.12` / `python3.12` quando instalado), sem destruir ou recriar automaticamente o `venv` existente do usuário.
+

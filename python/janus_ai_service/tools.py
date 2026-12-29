@@ -24,6 +24,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .diagnostics import compact_runtime_metadata
 from .qgis_client import QgisBridgeClient
 
 ALLOWED_VECTOR_EXTS = frozenset({".geojson", ".json", ".gpkg", ".shp", ".fgb"})
@@ -33,13 +34,23 @@ EARTH_RADIUS_M = 6_371_008.8
 
 
 def _try_import_geopandas() -> tuple[Any, Any]:
+    gpd = None
+    shp = None
     try:
-        import geopandas as gpd  # type: ignore[import-not-found]
         import shapely  # type: ignore[import-not-found]
+        import shapely.geometry  # type: ignore[import-not-found]
+        import shapely.validation  # type: ignore[import-not-found]
 
-        return gpd, shapely
+        shp = shapely
     except Exception:
-        return None, None
+        shp = None
+    try:
+        import geopandas  # type: ignore[import-not-found]
+
+        gpd = geopandas
+    except Exception:
+        gpd = None
+    return gpd, shp
 
 
 def _validate_existing_file(path_str: str, allowed_exts: frozenset[str]) -> Path:
@@ -59,6 +70,21 @@ def _validate_existing_file(path_str: str, allowed_exts: frozenset[str]) -> Path
 def _is_geographic_crs(crs_str: str) -> bool:
     u = (crs_str or "").upper()
     return "4326" in u or "4674" in u or "CRS84" in u or "WGS" in u or "SIRGAS 2000" == u.strip()
+
+
+def _is_valid_number(value: Any) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    return math.isfinite(float(value))
+
+
+def _is_valid_position(pos: Any) -> bool:
+    return (
+        isinstance(pos, (list, tuple))
+        and len(pos) >= 2
+        and _is_valid_number(pos[0])
+        and _is_valid_number(pos[1])
+    )
 
 
 def _ring_area_planar(ring: list[list[float]]) -> float:
@@ -137,7 +163,12 @@ def _geom_area_perimeter(geom: dict[str, Any] | None, geographic: bool) -> tuple
     return 0.0, 0.0
 
 
-def _segments_intersect(p1: tuple[float, float], p2: tuple[float, float], p3: tuple[float, float], p4: tuple[float, float]) -> bool:
+def _segments_intersect(
+    p1: tuple[float, float],
+    p2: tuple[float, float],
+    p3: tuple[float, float],
+    p4: tuple[float, float],
+) -> bool:
     def _orient(a: tuple[float, float], b: tuple[float, float], c: tuple[float, float]) -> float:
         return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 
@@ -162,30 +193,249 @@ def _ring_has_self_intersection(ring: list[list[float]]) -> bool:
     return False
 
 
-def _validate_geojson_geometry(geom: dict[str, Any] | None) -> str | None:
-    """Return None if valid, or a Portuguese diagnostic reason if invalid."""
-    if geom is None:
-        return "Geometria nula"
-    if not isinstance(geom, dict) or not geom.get("type"):
-        return "Estrutura geométrica inválida"
-    gtype = geom.get("type")
-    coords = geom.get("coordinates")
-    if not coords:
-        return "Geometria vazia"
-    if gtype == "Polygon":
-        for idx, ring in enumerate(coords):
-            if not isinstance(ring, list) or len(ring) < 4:
-                return f"Anel {idx} com menos de 4 vértices"
-            if ring[0] != ring[-1]:
-                return f"Anel {idx} não está fechado"
-            if _ring_has_self_intersection(ring):
-                return f"Auto-interseção detectada no anel {idx}"
-    elif gtype == "MultiPolygon":
-        for p_idx, poly in enumerate(coords):
-            err = _validate_geojson_geometry({"type": "Polygon", "coordinates": poly})
-            if err:
-                return f"Polígono {p_idx}: {err}"
+def _diagnose_ring(ring: Any, ring_label: str) -> dict[str, str] | None:
+    if not isinstance(ring, list) or len(ring) == 0:
+        return {
+            "error_type": "empty_geometry",
+            "reason": f"{ring_label} vazio (sem coordenadas).",
+            "component": ring_label,
+        }
+    for pt_idx, pt in enumerate(ring):
+        if not _is_valid_position(pt):
+            return {
+                "error_type": "invalid_coordinates",
+                "reason": f"{ring_label} contém coordenada inválida ou não numérica no ponto #{pt_idx + 1}.",
+                "component": ring_label,
+            }
+    if len(ring) < 3:
+        return {
+            "error_type": "insufficient_ring_points",
+            "reason": (
+                f"{ring_label} possui apenas {len(ring)} ponto(s); um anel linear válido requer "
+                "no mínimo 4 pontos (3 vértices distintos + fechamento)."
+            ),
+            "component": ring_label,
+        }
+    first_xy = (float(ring[0][0]), float(ring[0][1]))
+    last_xy = (float(ring[-1][0]), float(ring[-1][1]))
+    if first_xy != last_xy:
+        return {
+            "error_type": "unclosed_ring",
+            "reason": f"{ring_label} não está fechado (primeiro ponto difere do último).",
+            "component": ring_label,
+        }
+    if len(ring) < 4:
+        return {
+            "error_type": "insufficient_ring_points",
+            "reason": (
+                f"{ring_label} possui apenas {len(ring)} pontos (menos de 3 vértices distintos para formar um polígono)."
+            ),
+            "component": ring_label,
+        }
+    distinct_vertices = {(float(p[0]), float(p[1])) for p in ring[:-1]}
+    if len(distinct_vertices) < 3:
+        return {
+            "error_type": "insufficient_ring_points",
+            "reason": f"{ring_label} degenerado: possui apenas {len(distinct_vertices)} vértice(s) distinto(s).",
+            "component": ring_label,
+        }
+    if _ring_has_self_intersection(ring):
+        return {
+            "error_type": "self_intersection",
+            "reason": f"Auto-interseção detectada em {ring_label}.",
+            "component": ring_label,
+        }
     return None
+
+
+def _diagnose_polygon_rings(rings: Any, prefix: str = "") -> dict[str, str] | None:
+    if not isinstance(rings, list) or len(rings) == 0:
+        return {
+            "error_type": "empty_geometry",
+            "reason": f"{prefix}Polígono vazio (sem anéis).".strip(),
+            "component": prefix.rstrip(": ") or "Polygon",
+        }
+    for r_idx, ring in enumerate(rings):
+        label = "anel exterior" if r_idx == 0 else f"anel interior #{r_idx}"
+        full_label = f"{prefix}{label}" if prefix else label.capitalize()
+        err = _diagnose_ring(ring, full_label)
+        if err:
+            return err
+    return None
+
+
+def _diagnose_geometry(
+    geom: Any,
+    *,
+    shapely_mod: Any = None,
+    load_error: str | None = None,
+) -> dict[str, str] | None:
+    """Validate geometry structure first (pure Python) and then GEOS/Shapely if available.
+
+    Never mutates or auto-fixes geometries. Returns None when valid, or a structured
+    diagnostic dict `{error_type, reason, component}`.
+    """
+    if load_error:
+        return {
+            "error_type": "geometry_decode_error",
+            "reason": load_error,
+            "component": "leitura",
+        }
+    if geom is None:
+        return {
+            "error_type": "null_geometry",
+            "reason": "Geometria nula (ausente na feição).",
+            "component": "geometry",
+        }
+    if not isinstance(geom, dict) or not isinstance(geom.get("type"), str):
+        return {
+            "error_type": "invalid_structure",
+            "reason": "Estrutura geométrica inválida (esperado objeto GeoJSON com campo 'type').",
+            "component": "geometry",
+        }
+
+    gtype = geom["type"]
+    if gtype == "GeometryCollection":
+        geoms = geom.get("geometries")
+        if not isinstance(geoms, list) or len(geoms) == 0:
+            return {
+                "error_type": "empty_geometry",
+                "reason": "GeometryCollection vazia.",
+                "component": "GeometryCollection",
+            }
+        for idx, sub in enumerate(geoms):
+            sub_err = _diagnose_geometry(sub, shapely_mod=shapely_mod)
+            if sub_err:
+                return {
+                    "error_type": sub_err["error_type"],
+                    "reason": f"Componente #{idx + 1}: {sub_err['reason']}",
+                    "component": f"GeometryCollection[{idx + 1}]",
+                }
+        return None
+
+    coords = geom.get("coordinates")
+    if coords is None or (isinstance(coords, list) and len(coords) == 0):
+        return {
+            "error_type": "empty_geometry",
+            "reason": f"Geometria {gtype} vazia (sem coordenadas).",
+            "component": gtype,
+        }
+
+    if gtype == "Point":
+        if not _is_valid_position(coords):
+            return {
+                "error_type": "invalid_coordinates",
+                "reason": "Point contém coordenadas inválidas ou não numéricas.",
+                "component": "Point",
+            }
+    elif gtype == "MultiPoint":
+        if not isinstance(coords, list):
+            return {
+                "error_type": "invalid_structure",
+                "reason": "MultiPoint com estrutura de coordenadas inválida.",
+                "component": "MultiPoint",
+            }
+        for idx, pt in enumerate(coords):
+            if not _is_valid_position(pt):
+                return {
+                    "error_type": "invalid_coordinates",
+                    "reason": f"MultiPoint contém coordenada inválida no ponto #{idx + 1}.",
+                    "component": f"MultiPoint[{idx + 1}]",
+                }
+    elif gtype == "LineString":
+        if not isinstance(coords, list) or len(coords) < 2:
+            return {
+                "error_type": "invalid_structure",
+                "reason": "LineString requer ao menos 2 pontos válidos.",
+                "component": "LineString",
+            }
+        for idx, pt in enumerate(coords):
+            if not _is_valid_position(pt):
+                return {
+                    "error_type": "invalid_coordinates",
+                    "reason": f"LineString contém coordenada inválida no ponto #{idx + 1}.",
+                    "component": "LineString",
+                }
+    elif gtype == "MultiLineString":
+        if not isinstance(coords, list):
+            return {
+                "error_type": "invalid_structure",
+                "reason": "MultiLineString com estrutura inválida.",
+                "component": "MultiLineString",
+            }
+        for l_idx, line in enumerate(coords):
+            if not isinstance(line, list) or len(line) < 2:
+                return {
+                    "error_type": "invalid_structure",
+                    "reason": f"MultiLineString componente #{l_idx + 1} requer ao menos 2 pontos.",
+                    "component": f"MultiLineString[{l_idx + 1}]",
+                }
+            for pt_idx, pt in enumerate(line):
+                if not _is_valid_position(pt):
+                    return {
+                        "error_type": "invalid_coordinates",
+                        "reason": f"MultiLineString componente #{l_idx + 1} tem coordenada inválida no ponto #{pt_idx + 1}.",
+                        "component": f"MultiLineString[{l_idx + 1}]",
+                    }
+    elif gtype == "Polygon":
+        err = _diagnose_polygon_rings(coords)
+        if err:
+            return err
+    elif gtype == "MultiPolygon":
+        if not isinstance(coords, list):
+            return {
+                "error_type": "multipolygon_component_error",
+                "reason": "MultiPolygon com estrutura de coordenadas inválida.",
+                "component": "MultiPolygon",
+            }
+        for p_idx, poly in enumerate(coords):
+            err = _diagnose_polygon_rings(poly, prefix=f"MultiPolygon componente #{p_idx + 1}: ")
+            if err:
+                return {
+                    "error_type": err["error_type"],
+                    "reason": err["reason"],
+                    "component": f"MultiPolygon[{p_idx + 1}]",
+                }
+    else:
+        return {
+            "error_type": "invalid_structure",
+            "reason": f"Tipo geométrico não suportado: {gtype}",
+            "component": str(gtype),
+        }
+
+    # Only call GEOS/Shapely AFTER structural validation succeeds so degenerate rings never crash.
+    if shapely_mod is not None:
+        try:
+            shp = shapely_mod.geometry.shape(geom)
+            if shp.is_empty:
+                return {
+                    "error_type": "empty_geometry",
+                    "reason": "Geometria vazia segundo GEOS/Shapely.",
+                    "component": gtype,
+                }
+            if not shp.is_valid:
+                explanation = shapely_mod.validation.explain_validity(shp)
+                low = explanation.lower()
+                err_type = "self_intersection" if "self-intersection" in low else "invalid_polygon"
+                return {
+                    "error_type": err_type,
+                    "reason": f"Polígono inválido (GEOS): {explanation}",
+                    "component": gtype,
+                }
+        except Exception as exc:
+            return {
+                "error_type": "invalid_polygon",
+                "reason": f"Erro GEOS/Shapely ao interpretar geometria: {exc}",
+                "component": gtype,
+            }
+
+    return None
+
+
+def _validate_geojson_geometry(geom: dict[str, Any] | None) -> str | None:
+    """Backward-compatible wrapper returning None if valid or a Portuguese reason."""
+    diag = _diagnose_geometry(geom, shapely_mod=None)
+    return diag["reason"] if diag else None
 
 
 def _bbox_of_geom(geom: dict[str, Any] | None) -> tuple[float, float, float, float] | None:
@@ -196,7 +446,7 @@ def _bbox_of_geom(geom: dict[str, Any] | None) -> tuple[float, float, float, flo
 
     def _walk(node: Any) -> None:
         if isinstance(node, list) and node:
-            if isinstance(node[0], (int, float)) and len(node) >= 2:
+            if _is_valid_position(node):
                 xs.append(float(node[0]))
                 ys.append(float(node[1]))
             else:
@@ -209,13 +459,21 @@ def _bbox_of_geom(geom: dict[str, Any] | None) -> tuple[float, float, float, flo
     return (min(xs), min(ys), max(xs), max(ys))
 
 
-def _clip_polygon_sutherland_hodgman(subject: list[tuple[float, float]], clip: list[tuple[float, float]]) -> list[tuple[float, float]]:
+def _clip_polygon_sutherland_hodgman(
+    subject: list[tuple[float, float]],
+    clip: list[tuple[float, float]],
+) -> list[tuple[float, float]]:
     """Compute intersection polygon for convex/simple polygons in pure Python fallback."""
 
     def _inside(p: tuple[float, float], a: tuple[float, float], b: tuple[float, float], sign: float) -> bool:
         return ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) * sign >= -1e-12
 
-    def _intersect(p1: tuple[float, float], p2: tuple[float, float], a: tuple[float, float], b: tuple[float, float]) -> tuple[float, float]:
+    def _intersect(
+        p1: tuple[float, float],
+        p2: tuple[float, float],
+        a: tuple[float, float],
+        b: tuple[float, float],
+    ) -> tuple[float, float]:
         dc = (a[0] - b[0], a[1] - b[1])
         dp = (p1[0] - p2[0], p1[1] - p2[1])
         n1 = a[0] * b[1] - a[1] * b[0]
@@ -225,8 +483,10 @@ def _clip_polygon_sutherland_hodgman(subject: list[tuple[float, float]], clip: l
             return p2
         return ((n1 * dp[0] - n2 * dc[0]) / denom, (n1 * dp[1] - n2 * dc[1]) / denom)
 
-    # Determine clip orientation (CCW = +1, CW = -1)
-    signed = sum(clip[i][0] * clip[(i + 1) % len(clip)][1] - clip[(i + 1) % len(clip)][0] * clip[i][1] for i in range(len(clip)))
+    signed = sum(
+        clip[i][0] * clip[(i + 1) % len(clip)][1] - clip[(i + 1) % len(clip)][0] * clip[i][1]
+        for i in range(len(clip))
+    )
     sign = 1.0 if signed >= 0 else -1.0
 
     output = list(subject)
@@ -249,19 +509,19 @@ def _clip_polygon_sutherland_hodgman(subject: list[tuple[float, float]], clip: l
     return output
 
 
-def _extract_outer_ring(geom: dict[str, Any] | None) -> list[tuple[float, float]] | None:
+def _extract_outer_rings(geom: dict[str, Any] | None) -> list[list[tuple[float, float]]]:
     if not isinstance(geom, dict):
-        return None
+        return []
     gtype = geom.get("type")
     coords = geom.get("coordinates") or []
-    ring = None
+    rings: list[list[tuple[float, float]]] = []
     if gtype == "Polygon" and coords and len(coords[0]) >= 4:
-        ring = coords[0][:-1]
-    elif gtype == "MultiPolygon" and coords and coords[0] and len(coords[0][0]) >= 4:
-        ring = coords[0][0][:-1]
-    if not ring:
-        return None
-    return [(float(p[0]), float(p[1])) for p in ring]
+        rings.append([(float(p[0]), float(p[1])) for p in coords[0][:-1]])
+    elif gtype == "MultiPolygon":
+        for poly in coords:
+            if poly and len(poly[0]) >= 4:
+                rings.append([(float(p[0]), float(p[1])) for p in poly[0][:-1]])
+    return rings
 
 
 def _feature_id(feature: dict[str, Any], idx: int, id_field: str | None = None) -> str:
@@ -276,13 +536,91 @@ def _feature_id(feature: dict[str, Any], idx: int, id_field: str | None = None) 
     return str(idx + 1)
 
 
+def _safe_prop_value(val: Any) -> Any:
+    if val is None or isinstance(val, (str, int, float, bool)):
+        if isinstance(val, float) and not math.isfinite(val):
+            return None
+        return val
+    if hasattr(val, "item"):
+        try:
+            return _safe_prop_value(val.item())
+        except Exception:
+            pass
+    return str(val)
+
+
+def _mapping_to_plain_geojson(obj: Any) -> Any:
+    if isinstance(obj, dict):
+        return {k: _mapping_to_plain_geojson(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_mapping_to_plain_geojson(x) for x in obj]
+    return obj
+
+
+def _load_vector_per_feature_fallback(
+    path: Path,
+    layer_name: str | None,
+    shapely_mod: Any,
+) -> dict[str, Any]:
+    """Tolerant per-feature reader via pyogrio.raw so one corrupt WKB/LinearRing never crashes the whole file."""
+    import pyogrio.raw  # type: ignore[import-not-found]
+
+    kwargs: dict[str, Any] = {"max_features": MAX_FEATURES_RETURNED}
+    if layer_name:
+        kwargs["layer"] = layer_name
+    meta, fids, wkb_arr, field_arrays = pyogrio.raw.read(str(path), **kwargs)
+    field_names = list(meta.get("fields") or [])
+    crs = str(meta.get("crs") or "Desconhecido")
+    count = len(wkb_arr) if wkb_arr is not None else (len(fids) if fids is not None else 0)
+    features: list[dict[str, Any]] = []
+
+    for i in range(count):
+        props: dict[str, Any] = {}
+        for col_idx, name in enumerate(field_names):
+            try:
+                props[str(name)] = _safe_prop_value(field_arrays[col_idx][i])
+            except Exception:
+                props[str(name)] = None
+        fid = _safe_prop_value(fids[i]) if fids is not None else i + 1
+        geom_dict: dict[str, Any] | None = None
+        load_err: str | None = None
+        raw_wkb = wkb_arr[i] if wkb_arr is not None else None
+        if raw_wkb is None:
+            geom_dict = None
+        elif shapely_mod is not None:
+            try:
+                shp_geom = shapely_mod.from_wkb(bytes(raw_wkb))
+                geom_dict = _mapping_to_plain_geojson(shapely_mod.geometry.mapping(shp_geom)) if shp_geom is not None else None
+            except Exception as exc:
+                load_err = f"Falha ao decodificar geometria (WKB/GEOS): {exc}"
+        else:
+            load_err = "Shapely indisponível para decodificar geometria binária WKB."
+
+        feat: dict[str, Any] = {"type": "Feature", "id": fid, "properties": props, "geometry": geom_dict}
+        if load_err:
+            feat["_load_error"] = load_err
+        features.append(feat)
+
+    return {
+        "source": str(path),
+        "layer": layer_name or path.stem,
+        "crs": crs,
+        "features": features,
+        "engine": "standalone-pyogrio-tolerant",
+    }
+
+
 def _load_vector_dataset(
     *,
     source_path: str | None = None,
     layer_name: str | None = None,
     qgis_client: QgisBridgeClient | None = None,
 ) -> dict[str, Any]:
-    """Load vector features into a normalized dict: {source, layer, crs, features, engine}."""
+    """Load vector features into a normalized dict: {source, layer, crs, features, engine}.
+
+    Isolates malformed geometries per feature so a single invalid LinearRing
+    never aborts loading the entire dataset.
+    """
     if source_path:
         path = _validate_existing_file(source_path, ALLOWED_VECTOR_EXTS)
         ext = path.suffix.lower()
@@ -300,21 +638,58 @@ def _load_vector_dataset(
                 "features": raw["features"][:MAX_FEATURES_RETURNED],
                 "engine": "standalone-geojson",
             }
-        gpd, _ = _try_import_geopandas()
+
+        gpd, shapely_mod = _try_import_geopandas()
         if gpd is None:
             raise RuntimeError(
                 f"Leitura de arquivos {ext} requer GeoPandas/PyOGRIO instalados no venv isolado do JanusAI."
             )
-        gdf = gpd.read_file(path, layer=layer_name) if layer_name else gpd.read_file(path)
-        crs = str(gdf.crs) if gdf.crs is not None else "Desconhecido"
-        fc = json.loads(gdf.head(MAX_FEATURES_RETURNED).to_json())
-        return {
-            "source": str(path),
-            "layer": layer_name or path.stem,
-            "crs": crs,
-            "features": fc.get("features", []),
-            "engine": "standalone-geopandas",
-        }
+
+        try:
+            gdf = gpd.read_file(path, layer=layer_name) if layer_name else gpd.read_file(path)
+            crs = str(gdf.crs) if gdf.crs is not None else "Desconhecido"
+            geom_col = gdf.geometry.name if hasattr(gdf, "geometry") else "geometry"
+            prop_cols = [c for c in gdf.columns if c != geom_col]
+            features: list[dict[str, Any]] = []
+            for idx, row in gdf.head(MAX_FEATURES_RETURNED).iterrows():
+                props = {str(c): _safe_prop_value(row[c]) for c in prop_cols}
+                raw_geom = row[geom_col] if geom_col in row else None
+                geom_dict: dict[str, Any] | None = None
+                load_err: str | None = None
+                if raw_geom is not None:
+                    try:
+                        if shapely_mod is not None:
+                            geom_dict = _mapping_to_plain_geojson(shapely_mod.geometry.mapping(raw_geom))
+                        elif hasattr(raw_geom, "__geo_interface__"):
+                            geom_dict = _mapping_to_plain_geojson(raw_geom.__geo_interface__)
+                    except Exception as exc:
+                        load_err = f"Falha ao converter geometria da feição: {exc}"
+                feat: dict[str, Any] = {
+                    "type": "Feature",
+                    "id": _safe_prop_value(idx),
+                    "properties": props,
+                    "geometry": geom_dict,
+                }
+                if load_err:
+                    feat["_load_error"] = load_err
+                features.append(feat)
+            return {
+                "source": str(path),
+                "layer": layer_name or path.stem,
+                "crs": crs,
+                "features": features,
+                "engine": "standalone-geopandas",
+            }
+        except Exception as bulk_exc:
+            # Fallback: read raw WKB per feature via pyogrio so a single corrupt LinearRing
+            # does not abort reading the rest of the dataset.
+            try:
+                return _load_vector_per_feature_fallback(path, layer_name, shapely_mod)
+            except Exception:
+                raise RuntimeError(
+                    f"Falha ao ler arquivo vetorial {path.name} ({bulk_exc}). "
+                    "Verifique integridade do arquivo e compatibilidade de PyOGRIO/GEOS."
+                ) from bulk_exc
 
     if layer_name and qgis_client is not None:
         fc = qgis_client.get_layer_geojson(layer_name, limit=MAX_FEATURES_RETURNED)
@@ -469,29 +844,68 @@ class JanusGeoToolchain:
         )
         id_field = args.get("id_field")
         geographic = _is_geographic_crs(ds["crs"])
+        _, shapely_mod = _try_import_geopandas()
         rows: list[dict[str, Any]] = []
+        feature_errors: list[dict[str, Any]] = []
         total_area = 0.0
+
         for idx, feat in enumerate(ds["features"]):
             fid = _feature_id(feat, idx, id_field)
-            area_m2, perim_m = _geom_area_perimeter(feat.get("geometry"), geographic)
-            total_area += area_m2
-            rows.append(
-                {
-                    "id": fid,
-                    "area_m2": round(area_m2, 2),
-                    "area_ha": round(area_m2 / 10_000.0, 6),
-                    "perimeter_m": round(perim_m, 2),
-                }
-            )
+            try:
+                diag = _diagnose_geometry(
+                    feat.get("geometry"),
+                    shapely_mod=shapely_mod,
+                    load_error=feat.get("_load_error"),
+                )
+                if diag is not None:
+                    feature_errors.append(
+                        {
+                            "id": fid,
+                            "error_type": diag["error_type"],
+                            "message": diag["reason"],
+                            "component": diag["component"],
+                        }
+                    )
+                    continue
+                area_m2, perim_m = _geom_area_perimeter(feat.get("geometry"), geographic)
+                total_area += area_m2
+                rows.append(
+                    {
+                        "id": fid,
+                        "area_m2": round(area_m2, 2),
+                        "area_ha": round(area_m2 / 10_000.0, 6),
+                        "perimeter_m": round(perim_m, 2),
+                    }
+                )
+            except Exception as exc:
+                feature_errors.append(
+                    {
+                        "id": fid,
+                        "error_type": "processing_error",
+                        "message": f"Erro ao calcular área/perímetro: {exc}",
+                        "component": "calculate_area_perimeter",
+                    }
+                )
+
+        total_features = len(ds["features"])
+        failed_count = len(feature_errors)
+        is_complete = failed_count == 0
         return {
             "ok": True,
             "tool": "calculate_area_perimeter",
             "layer": ds["layer"],
             "crs": ds["crs"],
             "method": "geodesic_sphere" if geographic else "planar_crs",
+            "total_features": total_features,
             "feature_count": len(rows),
+            "processed_count": len(rows),
+            "failed_count": failed_count,
+            "is_complete": is_complete,
+            "audit_status": "completa" if is_complete else "parcial",
+            "feature_errors": feature_errors,
             "total_area_m2": round(total_area, 2),
             "rows": rows,
+            "runtime": compact_runtime_metadata(),
         }
 
     def validate_geometries(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -501,33 +915,57 @@ class JanusGeoToolchain:
             qgis_client=self.qgis,
         )
         id_field = args.get("id_field")
-        _, shapely = _try_import_geopandas()
+        _, shapely_mod = _try_import_geopandas()
         invalid_rows: list[dict[str, Any]] = []
+        feature_errors: list[dict[str, Any]] = []
+        processed_count = 0
+
         for idx, feat in enumerate(ds["features"]):
             fid = _feature_id(feat, idx, id_field)
-            geom = feat.get("geometry")
-            reason: str | None = None
-            if shapely is not None and geom is not None:
-                try:
-                    shp = shapely.geometry.shape(geom)
-                    if shp.is_empty:
-                        reason = "Geometria vazia"
-                    elif not shp.is_valid:
-                        reason = shapely.validation.explain_validity(shp)
-                except Exception as exc:
-                    reason = f"Erro geométrico: {exc}"
-            else:
-                reason = _validate_geojson_geometry(geom)
-            if reason:
-                invalid_rows.append({"id": fid, "reason": reason})
+            try:
+                diag = _diagnose_geometry(
+                    feat.get("geometry"),
+                    shapely_mod=shapely_mod,
+                    load_error=feat.get("_load_error"),
+                )
+                processed_count += 1
+                if diag is not None:
+                    invalid_rows.append(
+                        {
+                            "id": fid,
+                            "error_type": diag["error_type"],
+                            "component": diag["component"],
+                            "reason": diag["reason"],
+                        }
+                    )
+            except Exception as exc:
+                feature_errors.append(
+                    {
+                        "id": fid,
+                        "error_type": "validation_exception",
+                        "message": f"Erro inesperado ao validar feição: {exc}",
+                        "component": "validate_geometries",
+                    }
+                )
+
+        total_features = len(ds["features"])
+        failed_count = len(feature_errors)
+        is_complete = failed_count == 0
         return {
             "ok": True,
             "tool": "validate_geometries",
             "layer": ds["layer"],
-            "total_checked": len(ds["features"]),
+            "total_features": total_features,
+            "total_checked": processed_count,
+            "processed_count": processed_count,
+            "failed_count": failed_count,
+            "is_complete": is_complete,
+            "audit_status": "completa" if is_complete else "parcial",
             "invalid_count": len(invalid_rows),
-            "valid_count": len(ds["features"]) - len(invalid_rows),
+            "valid_count": max(0, processed_count - len(invalid_rows)),
+            "feature_errors": feature_errors,
             "rows": invalid_rows,
+            "runtime": compact_runtime_metadata(),
         }
 
     def detect_overlaps(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -539,60 +977,125 @@ class JanusGeoToolchain:
         id_field = args.get("id_field")
         min_area = float(args.get("min_overlap_m2", 0.01))
         geographic = _is_geographic_crs(ds["crs"])
-        _, shapely = _try_import_geopandas()
+        _, shapely_mod = _try_import_geopandas()
 
         features = ds["features"]
-        bboxes = [_bbox_of_geom(f.get("geometry")) for f in features]
-        overlaps: list[dict[str, Any]] = []
+        feature_errors: list[dict[str, Any]] = []
+        valid_entries: list[dict[str, Any]] = []
 
-        for i in range(len(features)):
-            bi = bboxes[i]
-            if bi is None:
-                continue
-            for j in range(i + 1, len(features)):
-                bj = bboxes[j]
-                if bj is None:
+        # Pre-validate every feature in isolation BEFORE any GEOS/Shapely intersection call.
+        for idx, feat in enumerate(features):
+            fid = _feature_id(feat, idx, id_field)
+            geom = feat.get("geometry")
+            try:
+                diag = _diagnose_geometry(
+                    geom,
+                    shapely_mod=shapely_mod,
+                    load_error=feat.get("_load_error"),
+                )
+                if diag is not None:
+                    feature_errors.append(
+                        {
+                            "id": fid,
+                            "error_type": diag["error_type"],
+                            "message": diag["reason"],
+                            "component": diag["component"],
+                        }
+                    )
                     continue
+                bbox = _bbox_of_geom(geom)
+                if bbox is None:
+                    feature_errors.append(
+                        {
+                            "id": fid,
+                            "error_type": "empty_geometry",
+                            "message": "Não foi possível calcular extensão espacial (bbox) da geometria.",
+                            "component": "bbox",
+                        }
+                    )
+                    continue
+                shp_obj = None
+                if shapely_mod is not None:
+                    shp_obj = shapely_mod.geometry.shape(geom)
+                valid_entries.append({"id": fid, "geom": geom, "bbox": bbox, "shapely": shp_obj})
+            except Exception as exc:
+                feature_errors.append(
+                    {
+                        "id": fid,
+                        "error_type": "geometry_error",
+                        "message": f"Erro ao preparar feição para sobreposição: {exc}",
+                        "component": "detect_overlaps",
+                    }
+                )
+
+        overlaps: list[dict[str, Any]] = []
+        for i in range(len(valid_entries)):
+            ei = valid_entries[i]
+            bi = ei["bbox"]
+            for j in range(i + 1, len(valid_entries)):
+                ej = valid_entries[j]
+                bj = ej["bbox"]
                 if bi[2] <= bj[0] or bj[2] <= bi[0] or bi[3] <= bj[1] or bj[3] <= bi[1]:
                     continue
 
                 inter_area = 0.0
-                if shapely is not None:
-                    try:
-                        si = shapely.geometry.shape(features[i]["geometry"])
-                        sj = shapely.geometry.shape(features[j]["geometry"])
-                        if si.is_valid and sj.is_valid and si.intersects(sj):
+                try:
+                    if shapely_mod is not None and ei["shapely"] is not None and ej["shapely"] is not None:
+                        si = ei["shapely"]
+                        sj = ej["shapely"]
+                        if si.intersects(sj):
                             inter = si.intersection(sj)
                             if not inter.is_empty:
-                                inter_geom = shapely.geometry.mapping(inter)
+                                inter_geom = _mapping_to_plain_geojson(shapely_mod.geometry.mapping(inter))
                                 inter_area, _ = _geom_area_perimeter(inter_geom, geographic)
-                    except Exception:
-                        continue
-                else:
-                    ri = _extract_outer_ring(features[i].get("geometry"))
-                    rj = _extract_outer_ring(features[j].get("geometry"))
-                    if ri and rj:
-                        clipped = _clip_polygon_sutherland_hodgman(ri, rj)
-                        if len(clipped) >= 3:
-                            closed = [[p[0], p[1]] for p in clipped] + [[clipped[0][0], clipped[0][1]]]
-                            inter_area = _ring_area_geodesic(closed) if geographic else _ring_area_planar(closed)
+                    else:
+                        rings_i = _extract_outer_rings(ei["geom"])
+                        rings_j = _extract_outer_rings(ej["geom"])
+                        for ri in rings_i:
+                            for rj in rings_j:
+                                clipped = _clip_polygon_sutherland_hodgman(ri, rj)
+                                if len(clipped) >= 3:
+                                    closed = [[p[0], p[1]] for p in clipped] + [[clipped[0][0], clipped[0][1]]]
+                                    inter_area += (
+                                        _ring_area_geodesic(closed) if geographic else _ring_area_planar(closed)
+                                    )
+                except Exception as exc:
+                    feature_errors.append(
+                        {
+                            "id": f"{ei['id']} ↔ {ej['id']}",
+                            "error_type": "intersection_error",
+                            "message": f"Falha ao calcular interseção entre {ei['id']} e {ej['id']}: {exc}",
+                            "component": "intersection",
+                        }
+                    )
+                    continue
 
                 if inter_area >= min_area:
                     overlaps.append(
                         {
-                            "feature_a": _feature_id(features[i], i, id_field),
-                            "feature_b": _feature_id(features[j], j, id_field),
+                            "feature_a": ei["id"],
+                            "feature_b": ej["id"],
                             "overlap_area_m2": round(inter_area, 2),
                         }
                     )
 
+        total_features = len(features)
+        failed_count = len(feature_errors)
+        is_complete = failed_count == 0
         return {
             "ok": True,
             "tool": "detect_overlaps",
             "layer": ds["layer"],
-            "total_checked": len(features),
+            "total_features": total_features,
+            "total_checked": len(valid_entries),
+            "processed_count": len(valid_entries),
+            "failed_count": failed_count,
+            "is_complete": is_complete,
+            "audit_status": "completa" if is_complete else "parcial",
+            "feature_errors": feature_errors,
             "overlap_count": len(overlaps),
             "rows": overlaps,
+            "runtime": compact_runtime_metadata(),
         }
 
     def compare_attributes(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -621,61 +1124,99 @@ class JanusGeoToolchain:
                             continue
 
         geographic = _is_geographic_crs(ds["crs"])
+        _, shapely_mod = _try_import_geopandas()
         rows: list[dict[str, Any]] = []
+        feature_errors: list[dict[str, Any]] = []
         divergent_count = 0
 
         for idx, feat in enumerate(ds["features"]):
             fid = _feature_id(feat, idx, id_field)
             props = feat.get("properties") or {}
-            calc_area, _ = _geom_area_perimeter(feat.get("geometry"), geographic)
-            raw_reg = external_areas.get(fid, props.get(area_field))
-            reg_area: float | None = None
-            if raw_reg not in (None, ""):
-                try:
-                    reg_area = float(str(raw_reg).replace(",", "."))
-                except ValueError:
-                    reg_area = None
+            try:
+                diag = _diagnose_geometry(
+                    feat.get("geometry"),
+                    shapely_mod=shapely_mod,
+                    load_error=feat.get("_load_error"),
+                )
+                if diag is not None:
+                    feature_errors.append(
+                        {
+                            "id": fid,
+                            "error_type": diag["error_type"],
+                            "message": diag["reason"],
+                            "component": diag["component"],
+                        }
+                    )
+                    continue
 
-            if reg_area is None:
+                calc_area, _ = _geom_area_perimeter(feat.get("geometry"), geographic)
+                raw_reg = external_areas.get(fid, props.get(area_field))
+                reg_area: float | None = None
+                if raw_reg not in (None, ""):
+                    try:
+                        reg_area = float(str(raw_reg).replace(",", "."))
+                    except ValueError:
+                        reg_area = None
+
+                if reg_area is None:
+                    rows.append(
+                        {
+                            "id": fid,
+                            "registered_area_m2": None,
+                            "calculated_area_m2": round(calc_area, 2),
+                            "diff_m2": None,
+                            "diff_pct": None,
+                            "divergent": True,
+                            "status": "Área registrada ausente",
+                        }
+                    )
+                    divergent_count += 1
+                    continue
+
+                diff_m2 = calc_area - reg_area
+                diff_pct = (abs(diff_m2) / reg_area * 100.0) if reg_area > 0 else 100.0
+                is_div = diff_pct > tolerance_pct
+                if is_div:
+                    divergent_count += 1
                 rows.append(
                     {
                         "id": fid,
-                        "registered_area_m2": None,
+                        "registered_area_m2": round(reg_area, 2),
                         "calculated_area_m2": round(calc_area, 2),
-                        "diff_m2": None,
-                        "diff_pct": None,
-                        "divergent": True,
-                        "status": "Área registrada ausente",
+                        "diff_m2": round(diff_m2, 2),
+                        "diff_pct": round(diff_pct, 2),
+                        "divergent": is_div,
+                        "status": f"Divergência > {tolerance_pct:.1f}%" if is_div else "Conforme",
                     }
                 )
-                divergent_count += 1
-                continue
+            except Exception as exc:
+                feature_errors.append(
+                    {
+                        "id": fid,
+                        "error_type": "comparison_error",
+                        "message": f"Erro ao comparar atributos da feição: {exc}",
+                        "component": "compare_attributes",
+                    }
+                )
 
-            diff_m2 = calc_area - reg_area
-            diff_pct = (abs(diff_m2) / reg_area * 100.0) if reg_area > 0 else 100.0
-            is_div = diff_pct > tolerance_pct
-            if is_div:
-                divergent_count += 1
-            rows.append(
-                {
-                    "id": fid,
-                    "registered_area_m2": round(reg_area, 2),
-                    "calculated_area_m2": round(calc_area, 2),
-                    "diff_m2": round(diff_m2, 2),
-                    "diff_pct": round(diff_pct, 2),
-                    "divergent": is_div,
-                    "status": f"Divergência > {tolerance_pct:.1f}%" if is_div else "Conforme",
-                }
-            )
-
+        total_features = len(ds["features"])
+        failed_count = len(feature_errors)
+        is_complete = failed_count == 0
         return {
             "ok": True,
             "tool": "compare_attributes",
             "layer": ds["layer"],
             "tolerance_pct": tolerance_pct,
+            "total_features": total_features,
             "total_checked": len(rows),
+            "processed_count": len(rows),
+            "failed_count": failed_count,
+            "is_complete": is_complete,
+            "audit_status": "completa" if is_complete else "parcial",
+            "feature_errors": feature_errors,
             "divergent_count": divergent_count,
             "rows": rows,
+            "runtime": compact_runtime_metadata(),
         }
 
     def build_divergence_table(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -690,7 +1231,7 @@ class JanusGeoToolchain:
                     "id": item["id"],
                     "category": "Geometria inválida",
                     "severity": "alta",
-                    "original_value": "Válida esperada",
+                    "original_value": item.get("error_type", "Válida esperada"),
                     "calculated_value": item["reason"],
                     "detail": item["reason"],
                 }
@@ -719,17 +1260,43 @@ class JanusGeoToolchain:
                     }
                 )
 
+        # Deduplicate per-feature errors across sub-tools so the user sees exact causes
+        seen_err: set[tuple[str, str]] = set()
+        merged_errors: list[dict[str, Any]] = []
+        for source_tool, sub_res in (
+            ("validate_geometries", geom_res),
+            ("detect_overlaps", overlap_res),
+            ("compare_attributes", attr_res),
+        ):
+            for err in sub_res.get("feature_errors", []):
+                key = (str(err.get("id")), str(err.get("error_type")))
+                if key not in seen_err:
+                    seen_err.add(key)
+                    merged_errors.append({**err, "tool": source_tool})
+
+        is_complete = bool(geom_res["is_complete"] and overlap_res["is_complete"] and attr_res["is_complete"])
+        total_features = int(geom_res.get("total_features", 0))
+        failed_count = len(merged_errors)
         return {
             "ok": True,
             "tool": "build_divergence_table",
             "layer": geom_res["layer"],
+            "total_features": total_features,
+            "processed_count": attr_res.get("processed_count", 0),
+            "failed_count": failed_count,
+            "is_complete": is_complete,
+            "audit_status": "completa" if is_complete else "parcial",
+            "feature_errors": merged_errors,
             "summary": {
                 "invalid_geometries": geom_res["invalid_count"],
                 "overlaps": overlap_res["overlap_count"],
                 "area_divergences": attr_res["divergent_count"],
+                "failed_features": failed_count,
                 "total_divergences": len(records),
+                "audit_status": "completa" if is_complete else "parcial",
             },
             "rows": records,
+            "runtime": compact_runtime_metadata(),
         }
 
     def preview_layer(self, args: dict[str, Any]) -> dict[str, Any]:

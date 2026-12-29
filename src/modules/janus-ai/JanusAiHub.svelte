@@ -12,6 +12,7 @@
   import {
     appendJanusAiLog,
     clearJanusAiLogs,
+    janusAiDiagnostics,
     janusAiLastRun,
     janusAiLastToolResult,
     janusAiLogs,
@@ -25,7 +26,8 @@
     type AuditHistoryEntry,
     type GeoPreviewPayload,
     type JanusAiConfig,
-    type JanusAiRunResult
+    type JanusAiRunResult,
+    type QgisStatusInfo
   } from '../../services/tauri';
   import { APP_VERSION, SECTORS } from '../../app/config';
   import {
@@ -67,10 +69,12 @@
   let sourcePath = $state('');
   let tablePath = $state('');
   let qgisLayerName = $state('');
+  let selectedQgisProfile = $state('');
   let tolerancePct = $state('5');
   let toolBusy = $state(false);
   let qgisBusy = $state(false);
   let pendingExportConfirm = $state(false);
+  let lastLoggedQgisState = '';
 
   // Phase 5: Interactive map preview, results filtering, export format, and persistent audit history
   let mapPreview = $state<GeoPreviewPayload | null>(null);
@@ -96,17 +100,51 @@
 
   $effect(() => {
     if (tauriService.isNative && !$janusAiQgisStatus && !qgisBusy) {
-      void refreshQgisStatus();
+      void refreshQgisStatus(false);
     }
   });
 
-  async function refreshQgisStatus() {
+  function bridgeStateLabel(state: QgisStatusInfo['bridgeState'] | undefined): string {
+    switch (state) {
+      case 'qgis_not_installed':
+        return '1. QGIS não instalado';
+      case 'qgis_closed':
+        return '2. QGIS instalado, mas fechado';
+      case 'bridge_disabled':
+        return '3. QGIS aberto, adaptador desativado';
+      case 'bridge_unavailable':
+        return '4. Adaptador ativo, serviço indisponível';
+      case 'connected':
+        return '5. Conexão estabelecida';
+      case 'standalone':
+        return '6. Modo independente em funcionamento';
+      default:
+        return 'Verificando…';
+    }
+  }
+
+  function libDiagLabel(key: string): string {
+    const lib = $janusAiDiagnostics?.libraries?.[key];
+    if (!lib) {
+      return $janusAiStatus.sidecar.running ? 'Aguardando healthcheck' : 'Inicie o serviço Python';
+    }
+    return lib.detail;
+  }
+
+  async function refreshQgisStatus(verbose = true, profileOverride?: string) {
     if (!tauriService.isNative || qgisBusy) return;
     qgisBusy = true;
     try {
-      const info = await tauriService.janusAiQgisStatus();
+      const targetProfile = (profileOverride ?? selectedQgisProfile).trim() || null;
+      const info = await tauriService.janusAiQgisStatus(targetProfile);
       janusAiQgisStatus.set(info);
-      appendJanusAiLog('info', `QGIS: ${info.message}`);
+      if (!selectedQgisProfile && info.activeProfile) {
+        selectedQgisProfile = info.activeProfile;
+      }
+      if (verbose || lastLoggedQgisState !== info.bridgeState) {
+        lastLoggedQgisState = info.bridgeState;
+        appendJanusAiLog('info', `QGIS [${bridgeStateLabel(info.bridgeState)}]: ${info.message}`);
+      }
     } catch (e) {
       appendJanusAiLog('error', String(e));
     } finally {
@@ -118,9 +156,14 @@
     if (!tauriService.isNative || qgisBusy) return;
     qgisBusy = true;
     try {
-      const info = await tauriService.janusAiInstallQgisBridge();
+      const targetProfile = selectedQgisProfile.trim() || $janusAiQgisStatus?.activeProfile || null;
+      const info = await tauriService.janusAiInstallQgisBridge(targetProfile);
       janusAiQgisStatus.set(info);
-      appendJanusAiLog('success', 'Adaptador janus_qgis_bridge instalado no perfil padrão do QGIS. Ative-o em Complementos no QGIS.');
+      lastLoggedQgisState = info.bridgeState;
+      appendJanusAiLog(
+        info.discovery.ok ? 'success' : 'warn',
+        info.discovery.message || info.message
+      );
     } catch (e) {
       appendJanusAiLog('error', String(e));
     } finally {
@@ -187,7 +230,16 @@
       }
       const res = await tauriService.janusAiExecuteTool(toolName, args, confirmed);
       janusAiLastToolResult.set(res);
-      appendJanusAiLog('success', `Ferramenta ${toolName} concluída com sucesso.`);
+      const failedCount = Number(res.failed_count ?? 0);
+      const processedCount = Number(res.processed_count ?? (Array.isArray(res.rows) ? res.rows.length : 0));
+      if (failedCount > 0) {
+        appendJanusAiLog(
+          'warn',
+          `${toolName} concluída com resultado PARCIAL: ${processedCount} processada(s), ${failedCount} feição(ões) com erro isolado.`
+        );
+      } else {
+        appendJanusAiLog('success', `Ferramenta ${toolName} concluída (auditoria completa).`);
+      }
       void refreshAuditHistory();
       if (toolName !== 'export_results' && (sourcePath.trim() || qgisLayerName.trim()) && !mapPreview) {
         void loadMapPreview();
@@ -206,6 +258,16 @@
     Array.isArray($janusAiLastToolResult?.rows)
       ? ($janusAiLastToolResult.rows as Record<string, unknown>[])
       : []
+  );
+
+  let resultFeatureErrors = $derived(
+    Array.isArray($janusAiLastToolResult?.feature_errors)
+      ? ($janusAiLastToolResult.feature_errors as Record<string, unknown>[])
+      : []
+  );
+
+  let resultIsPartial = $derived(
+    Boolean($janusAiLastToolResult && $janusAiLastToolResult.is_complete === false)
   );
 
   let filteredResultRows = $derived.by(() => {
@@ -674,22 +736,88 @@
 
         <!-- Panel C: Project & QGIS Context (also default desktop right-pane when activeTab === 'chat') -->
         {:else if activeTab === 'project' || activeTab === 'chat'}
-          <Card title="Contexto geoespacial e QGIS">
+          <Card title="Diagnóstico do ambiente e ponte QGIS">
             <dl class="meta-list">
               <div>
                 <dt>Projeto Janus ativo</dt>
                 <dd>{projectLabel($activeCity.name)}</dd>
               </div>
               <div>
-                <dt>Status QGIS</dt>
-                <dd>{$janusAiQgisStatus ? $janusAiQgisStatus.message : 'Verificando instalação do QGIS…'}</dd>
+                <dt>Modo de operação atual</dt>
+                <dd>
+                  {$janusAiQgisStatus?.bridgeConnected
+                    ? 'Conectado ao QGIS (qgis_bridge)'
+                    : 'Modo independente (arquivos locais)'}
+                </dd>
               </div>
-              {#if $janusAiQgisStatus?.qgisVersion}
-                <div>
-                  <dt>Versão QGIS</dt>
-                  <dd>{$janusAiQgisStatus.qgisVersion}</dd>
-                </div>
-              {/if}
+              <div>
+                <dt>Serviço Python</dt>
+                <dd>
+                  {$janusAiStatus.sidecar.running
+                    ? `Ativo (127.0.0.1:${$janusAiStatus.sidecar.port})`
+                    : 'Parado'}
+                </dd>
+              </div>
+              <div>
+                <dt>Versão do Python</dt>
+                <dd>
+                  {$janusAiStatus.environment.pythonDetected
+                    ? `${$janusAiStatus.environment.pythonVersion} ${$janusAiStatus.environment.pythonCompatible ? '(compatível)' : '(atenção: fora de 3.11–3.13)'}`
+                    : 'Não detectado'}
+                </dd>
+              </div>
+              <div>
+                <dt>GeoAgent</dt>
+                <dd>{libDiagLabel('geoagent')}</dd>
+              </div>
+              <div>
+                <dt>Shapely / GEOS</dt>
+                <dd>{libDiagLabel('shapely')}</dd>
+              </div>
+              <div>
+                <dt>GeoPandas</dt>
+                <dd>{libDiagLabel('geopandas')}</dd>
+              </div>
+              <div>
+                <dt>PyOGRIO</dt>
+                <dd>{libDiagLabel('pyogrio')}</dd>
+              </div>
+              <div>
+                <dt>Instalação do QGIS</dt>
+                <dd>
+                  {$janusAiQgisStatus?.installed
+                    ? `${$janusAiQgisStatus.version} (${$janusAiQgisStatus.qgisPath})${$janusAiQgisStatus.installations.length > 1 ? ` · +${$janusAiQgisStatus.installations.length - 1} outra(s)` : ''}`
+                    : 'Não detectada'}
+                </dd>
+              </div>
+              <div>
+                <dt>Perfil QGIS ativo</dt>
+                <dd>{$janusAiQgisStatus?.activeProfile || '—'}</dd>
+              </div>
+              <div>
+                <dt>Diretório de plugins</dt>
+                <dd style="word-break:break-all;">{$janusAiQgisStatus?.pluginsDir || '—'}</dd>
+              </div>
+              <div>
+                <dt>Instalação do complemento</dt>
+                <dd>
+                  {#if !$janusAiQgisStatus}
+                    Verificando…
+                  {:else if $janusAiQgisStatus.bridgeInstalled}
+                    Instalado e verificado ({$janusAiQgisStatus.discovery.installedPath})
+                  {:else}
+                    Não instalado ({$janusAiQgisStatus.discovery.code})
+                  {/if}
+                </dd>
+              </div>
+              <div>
+                <dt>Descoberta do complemento</dt>
+                <dd>{$janusAiQgisStatus ? $janusAiQgisStatus.discovery.message : '—'}</dd>
+              </div>
+              <div>
+                <dt>Estado da ponte QGIS</dt>
+                <dd>{bridgeStateLabel($janusAiQgisStatus?.bridgeState)}</dd>
+              </div>
               {#if $janusAiQgisStatus?.bridgeConnected}
                 <div>
                   <dt>Projeto QGIS</dt>
@@ -701,13 +829,53 @@
                 <dd>{profileLabel($janusAiStatus.config.permissionProfile)}</dd>
               </div>
             </dl>
+
+            {#if $janusAiStatus.environment.pythonWarning}
+              <div class="confirm-box" style="margin-top:8px;">
+                <p class="small" style="margin:0 0 6px;">{$janusAiStatus.environment.pythonWarning}</p>
+                {#if $janusAiStatus.environment.python312Detected}
+                  <Button
+                    variant="secondary"
+                    style="width:auto;padding:4px 9px;font-size:10px;"
+                    onclick={() => {
+                      draftPythonPath = $janusAiStatus.environment.python312Path;
+                      appendJanusAiLog('info', `Caminho Python 3.12 preenchido (${draftPythonPath}). Salve as configurações se desejar alternar.`);
+                    }}
+                  >
+                    Usar Python 3.12 detectado
+                  </Button>
+                {/if}
+              </div>
+            {/if}
+
+            {#if $janusAiQgisStatus && $janusAiQgisStatus.profiles.length > 1}
+              <label class="field-label" for="qgis-profile-select">PERFIL DE USUÁRIO DO QGIS</label>
+              <select
+                id="qgis-profile-select"
+                bind:value={selectedQgisProfile}
+                onchange={() => void refreshQgisStatus(true, selectedQgisProfile)}
+              >
+                {#each $janusAiQgisStatus.profiles as prof (prof.name)}
+                  <option value={prof.name}>
+                    {prof.name}{prof.isActive ? ' (ativo no profiles.ini)' : ''}{prof.pluginInstalled ? ' · ponte instalada' : ''}
+                  </option>
+                {/each}
+              </select>
+            {/if}
+
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
-              <Button variant="secondary" style="width:auto;" disabled={qgisBusy} onclick={() => void refreshQgisStatus()}>
-                Atualizar QGIS
+              <Button variant="secondary" style="width:auto;" disabled={qgisBusy} onclick={() => void refreshQgisStatus(true)}>
+                Verificar status QGIS
               </Button>
-              <Button variant="secondary" style="width:auto;" disabled={qgisBusy} onclick={() => void installQgisBridge()}>
-                {$janusAiQgisStatus?.bridgeInstalled ? 'Reinstalar ponte QGIS' : 'Instalar ponte QGIS'}
-              </Button>
+              {#if !$janusAiQgisStatus?.bridgeInstalled || !$janusAiQgisStatus.discovery.ok}
+                <Button variant="primary" style="width:auto;" disabled={qgisBusy} onclick={() => void installQgisBridge()}>
+                  Instalar ponte QGIS
+                </Button>
+              {:else}
+                <Button variant="ghost" style="width:auto;" disabled={qgisBusy} onclick={() => void installQgisBridge()}>
+                  Verificar / atualizar ponte
+                </Button>
+              {/if}
             </div>
           </Card>
 
@@ -958,6 +1126,26 @@
             </div>
           </Card>
 
+          {#if resultFeatureErrors.length > 0}
+            <Card title={`Erros isolados por feição (${resultFeatureErrors.length})`}>
+              <p class="small" style="margin:0 0 6px;">
+                Ferramenta: <code>{String($janusAiLastToolResult?.tool || 'desconhecida')}</code> ·
+                Status: <strong>{resultIsPartial ? 'Auditoria parcial (feições com erro isoladas)' : 'Completa'}</strong>
+              </p>
+              <ul class="log-list">
+                {#each resultFeatureErrors as ferr, fi (fi)}
+                  <li class="log-item log-error">
+                    <time>{String(ferr.id ?? '?')}</time>
+                    <span>
+                      <strong>{String(ferr.tool || $janusAiLastToolResult?.tool || 'tool')}</strong>
+                      [{String(ferr.error_type || 'erro')}] — {String(ferr.message || '')}
+                    </span>
+                  </li>
+                {/each}
+              </ul>
+            </Card>
+          {/if}
+
           <Card title="Registro de execução">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
               <span class="small" style="margin:0;">Eventos reais desta sessão</span>
@@ -1033,6 +1221,21 @@
           {:else}
             {@const cols = resultRows.length > 0 && typeof resultRows[0] === 'object' && resultRows[0] ? Object.keys(resultRows[0]) : []}
             <Card title={`Resultado · ${String($janusAiLastToolResult.tool || 'ferramenta')}`}>
+              {#if resultIsPartial}
+                <div class="confirm-box" style="margin-bottom:8px;">
+                  <p class="small" style="margin:0;">
+                    <strong>Auditoria parcial:</strong>
+                    {String($janusAiLastToolResult.processed_count ?? resultRows.length)} feição(ões) processada(s) e
+                    <strong>{resultFeatureErrors.length}</strong> com erro geométrico isolado.
+                    As geometrias originais não foram alteradas. Consulte os detalhes abaixo ou na aba <strong>Execução</strong>.
+                  </p>
+                </div>
+              {:else if $janusAiLastToolResult.is_complete === true}
+                <p class="small" style="margin:0 0 6px;">
+                  <strong>Auditoria completa:</strong> todas as {String($janusAiLastToolResult.total_features ?? resultRows.length)} feições foram avaliadas sem erro de leitura.
+                </p>
+              {/if}
+
               <div class="results-toolbar">
                 <input
                   type="search"

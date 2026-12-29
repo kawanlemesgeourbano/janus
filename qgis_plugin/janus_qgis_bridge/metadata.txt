@@ -1,13 +1,17 @@
 [general]
 name=Janus QGIS Bridge
-qgisMinimumVersion=3.28
-description=Ponte local autenticada (somente leitura por padrão) para conectar o projeto QGIS aberto ao plugin JanusAI.
-version=0.1.0
-author=GI Geotecnologia / Janus
+qgisMinimumVersion=3.22
+qgisMaximumVersion=4.99
+description=Ponte local autenticada entre uma sessao aberta do QGIS Desktop e o plugin JanusAI do Janus.
+about=Expõe metadados do projeto, camadas vetoriais e feicoes em modo somente leitura para o servico local JanusAI via loopback autenticado (127.0.0.1).
+version=0.2.0
+author=GeoUrbano / Janus
 email=suporte@geourbano.local
-about=Adaptador leve em Python puro (PyQGIS/Qt) sem dependências externas. Expõe leitura controlada do projeto e camadas abertas apenas em 127.0.0.1 com autenticação por token de sessão.
+category=Plugins
+homepage=https://github.com/kawanlemesgeourbano/janus
 tracker=https://github.com/kawanlemesgeourbano/janus/issues
 repository=https://github.com/kawanlemesgeourbano/janus
-category=Plugins
-experimental=True
+tags=janus,ai,geoprocessing,audit,cadastro
+experimental=False
 deprecated=False
+server=False

@@ -20,6 +20,7 @@ from typing import Any
 from . import __version__
 from .audit import AuditLogger
 from .catalog import list_tool_descriptors
+from .diagnostics import collect_environment_diagnostics, compact_runtime_metadata
 from .orchestrator import JanusAiOrchestrator
 from .tools import JanusGeoToolchain
 
@@ -32,14 +33,17 @@ def _module_installed(name: str) -> bool:
 
 
 def detect_capabilities() -> dict[str, bool]:
+    diag = collect_environment_diagnostics()
+    libs = diag["libraries"]
     return {
-        "geoagent": _module_installed("geoagent"),
-        "strands": _module_installed("strands"),
-        "google_genai": _module_installed("google.genai"),
-        "geopandas": _module_installed("geopandas"),
-        "shapely": _module_installed("shapely"),
-        "pyogrio": _module_installed("pyogrio"),
-        "pandas": _module_installed("pandas"),
+        "geoagent": bool(libs["geoagent"]["healthy"]),
+        "strands": bool(libs["strands"]["healthy"]),
+        "google_genai": bool(libs["google_genai"]["healthy"]),
+        "geopandas": bool(libs["geopandas"]["healthy"]),
+        "shapely": bool(libs["shapely"]["healthy"]),
+        "pyogrio": bool(libs["pyogrio"]["healthy"]),
+        "pyproj": bool(libs["pyproj"]["healthy"]),
+        "pandas": bool(libs["pandas"]["healthy"]),
     }
 
 
@@ -55,7 +59,9 @@ class JanusAiHTTPServer(ThreadingHTTPServer):
     ) -> None:
         self.session_token = session_token
         self.permission_profile = permission_profile
-        self.capabilities = detect_capabilities()
+        self.diagnostics = collect_environment_diagnostics()
+        self.capabilities = {k: bool(v["healthy"]) for k, v in self.diagnostics["libraries"].items()}
+        self.runtime_metadata = compact_runtime_metadata()
         self.toolchain = JanusGeoToolchain()
         self.audit = AuditLogger(self.toolchain.data_dir)
         self.orchestrator = JanusAiOrchestrator(
@@ -118,11 +124,21 @@ class JanusAiRequestHandler(BaseHTTPRequestHandler):
                     "python_version": platform.python_version(),
                     "geoagent_available": self.server.capabilities["geoagent"],
                     "capabilities": self.server.capabilities,
+                    "diagnostics": self.server.diagnostics,
                     "permission_profile": self.server.permission_profile,
                     "mode": qgis.get("mode", "standalone"),
                     "qgis": qgis,
                 },
             )
+            return
+
+        if self.path == "/diagnostics":
+            self.server.diagnostics = collect_environment_diagnostics()
+            self.server.capabilities = {
+                k: bool(v["healthy"]) for k, v in self.server.diagnostics["libraries"].items()
+            }
+            self.server.runtime_metadata = compact_runtime_metadata()
+            self._send_json(HTTPStatus.OK, {"ok": True, **self.server.diagnostics})
             return
 
         if self.path == "/qgis/status":
@@ -190,23 +206,59 @@ class JanusAiRequestHandler(BaseHTTPRequestHandler):
                     permission_profile=profile,
                     confirmed=confirmed,
                 )
+                if "runtime" not in result:
+                    result["runtime"] = self.server.runtime_metadata
+                row_count = len(result.get("rows", [])) if isinstance(result.get("rows"), list) else 0
+                failed_count = int(result.get("failed_count", 0) or 0)
+                is_complete = bool(result.get("is_complete", failed_count == 0))
+                summary = (
+                    f"Executada com sucesso ({row_count} registros)."
+                    if is_complete
+                    else f"Auditoria parcial ({row_count} registros; {failed_count} feições com erro isolado)."
+                )
                 self.server.audit.record(
                     kind="tool",
                     name=tool_name,
                     ok=True,
                     permission_profile=profile,
-                    summary=f"Executada com sucesso ({len(result.get('rows', [])) if isinstance(result.get('rows'), list) else 0} registros).",
-                    details={"confirmed": confirmed},
+                    summary=summary,
+                    details={
+                        "confirmed": confirmed,
+                        "is_complete": is_complete,
+                        "failed_count": failed_count,
+                        "runtime": self.server.runtime_metadata,
+                    },
                 )
                 self._send_json(HTTPStatus.OK, result)
             except PermissionError as exc:
-                self.server.audit.record(kind="tool", name=tool_name or "unknown", ok=False, permission_profile=profile, summary=str(exc))
+                self.server.audit.record(
+                    kind="tool",
+                    name=tool_name or "unknown",
+                    ok=False,
+                    permission_profile=profile,
+                    summary=str(exc),
+                    details={"runtime": self.server.runtime_metadata},
+                )
                 self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": str(exc)})
             except (ValueError, FileNotFoundError) as exc:
-                self.server.audit.record(kind="tool", name=tool_name or "unknown", ok=False, permission_profile=profile, summary=str(exc))
+                self.server.audit.record(
+                    kind="tool",
+                    name=tool_name or "unknown",
+                    ok=False,
+                    permission_profile=profile,
+                    summary=str(exc),
+                    details={"runtime": self.server.runtime_metadata},
+                )
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
             except Exception as exc:
-                self.server.audit.record(kind="tool", name=tool_name or "unknown", ok=False, permission_profile=profile, summary=str(exc))
+                self.server.audit.record(
+                    kind="tool",
+                    name=tool_name or "unknown",
+                    ok=False,
+                    permission_profile=profile,
+                    summary=str(exc),
+                    details={"runtime": self.server.runtime_metadata},
+                )
                 self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
             return
 

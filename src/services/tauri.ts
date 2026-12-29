@@ -25,6 +25,10 @@ export type PythonEnvironmentInfo = {
   pythonDetected: boolean;
   pythonPath: string;
   pythonVersion: string;
+  pythonCompatible: boolean;
+  pythonWarning: string;
+  python312Detected: boolean;
+  python312Path: string;
   uvAvailable: boolean;
   venvReady: boolean;
   venvPath: string;
@@ -65,6 +69,28 @@ export type JanusAiNativeStatus = {
   sidecar: SidecarStatusInfo;
   message: string;
 };
+export type PythonLibraryDiag = {
+  key: string;
+  module: string;
+  installed: boolean;
+  healthy: boolean;
+  version: string | null;
+  geos_version?: string;
+  gdal_version?: string;
+  detail: string;
+};
+export type PythonRuntimeDiagnostics = {
+  python: {
+    version: string;
+    executable: string;
+    compatible: boolean;
+    recommended: string;
+    status: string;
+  };
+  libraries: Record<string, PythonLibraryDiag>;
+  geospatial_healthy: boolean;
+  warnings: string[];
+};
 export type SidecarHealthResponse = {
   ok: boolean;
   service: string;
@@ -73,6 +99,7 @@ export type SidecarHealthResponse = {
   geoagentAvailable: boolean;
   mode: string;
   tools: JanusAiToolDescriptor[];
+  diagnostics?: PythonRuntimeDiagnostics | null;
 };
 export type JanusAiExecutionStep = {
   id: string;
@@ -107,18 +134,60 @@ export type JanusAiRunResult = {
   errors: string[];
   elapsedMs: number;
 };
+export type QgisInstallation = {
+  label: string;
+  installPath: string;
+  binPath: string;
+  pythonPath: string;
+  version: string;
+};
+export type QgisProfileInfo = {
+  name: string;
+  profileDir: string;
+  pluginsDir: string;
+  isActive: boolean;
+  pluginInstalled: boolean;
+  pluginEnabled: boolean | null;
+  metadataValid: boolean;
+  metadataError: string;
+};
+export type QgisBridgeDiscovery = {
+  code: string;
+  ok: boolean;
+  installedPath: string;
+  requiredFilesOk: boolean;
+  metadataOk: boolean;
+  structureOk: boolean;
+  enabledInQgis: boolean | null;
+  restartRequired: boolean;
+  alreadyUpToDate: boolean;
+  message: string;
+};
 export type QgisStatusInfo = {
-  qgisInstalled: boolean;
-  qgisVersion: string;
-  qgisExecutable: string;
-  qgisPython: string;
+  installed: boolean;
+  qgisRunning: boolean;
+  version: string;
+  qgisPath: string;
+  pythonPath: string;
+  installations: QgisInstallation[];
+  activeProfile: string;
+  profiles: QgisProfileInfo[];
+  pluginsDir: string;
   bridgeInstalled: boolean;
+  bridgeEnabled: boolean | null;
   bridgeConnected: boolean;
-  bridgePort: number | null;
+  bridgeState:
+    | 'qgis_not_installed'
+    | 'qgis_closed'
+    | 'bridge_disabled'
+    | 'bridge_unavailable'
+    | 'connected'
+    | 'standalone';
+  mode: string;
   projectTitle: string;
   projectPath: string;
   layerCount: number;
-  mode: string;
+  discovery: QgisBridgeDiscovery;
   message: string;
 };
 export type GeoPreviewFeature = {
@@ -317,8 +386,10 @@ export const tauriService = {
     }),
   janusAiConfirmAction: (confirmationId: string, approved: boolean) =>
     invoke<boolean>('janus_ai_confirm_action', { confirmationId, approved }),
-  janusAiQgisStatus: () => invoke<QgisStatusInfo>('janus_ai_qgis_status'),
-  janusAiInstallQgisBridge: () => invoke<QgisStatusInfo>('janus_ai_install_qgis_bridge'),
+  janusAiQgisStatus: (profileName?: string | null) =>
+    invoke<QgisStatusInfo>('janus_ai_qgis_status', { profileName: profileName ?? null }),
+  janusAiInstallQgisBridge: (profileName?: string | null) =>
+    invoke<QgisStatusInfo>('janus_ai_install_qgis_bridge', { profileName: profileName ?? null }),
   janusAiExecuteTool: (toolName: string, args: Record<string, unknown>, confirmed = false) =>
     invoke<Record<string, unknown>>('janus_ai_execute_tool', { toolName, args, confirmed }),
   janusAiPreviewLayer: (sourcePath: string | null, layerName: string | null) =>

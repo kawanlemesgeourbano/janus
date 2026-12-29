@@ -72,6 +72,10 @@ pub struct PythonEnvironmentInfo {
     pub python_detected: bool,
     pub python_path: String,
     pub python_version: String,
+    pub python_compatible: bool,
+    pub python_warning: String,
+    pub python312_detected: bool,
+    pub python312_path: String,
     pub uv_available: bool,
     pub venv_ready: bool,
     pub venv_path: String,
@@ -112,6 +116,7 @@ pub struct SidecarHealthResponse {
     pub geoagent_available: bool,
     pub mode: String,
     pub tools: Vec<serde_json::Value>,
+    pub diagnostics: Option<serde_json::Value>,
 }
 
 struct RunningSidecar {
@@ -246,6 +251,60 @@ fn is_python_311_or_newer(version: &str) -> bool {
     major > 3 || (major == 3 && minor >= 11)
 }
 
+fn python_compatibility(version: &str) -> (bool, String) {
+    let mut parts = version.split('.');
+    let major = parts.next().and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+    let minor = parts.next().and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+    if major == 3 && (11..=13).contains(&minor) {
+        (true, String::new())
+    } else if major == 3 && minor >= 14 {
+        (
+            false,
+            format!(
+                "Python {version} está acima da faixa recomendada (3.11–3.13). Bibliotecas nativas (GeoAgent, Shapely/GEOS, GeoPandas, PyOGRIO) podem falhar; recomendamos configurar Python 3.12."
+            ),
+        )
+    } else if !version.is_empty() {
+        (
+            false,
+            format!("Python {version} não é compatível. Utilize Python 3.11–3.13 (recomendado: 3.12)."),
+        )
+    } else {
+        (false, String::new())
+    }
+}
+
+fn detect_python_312() -> Option<String> {
+    let candidates: &[(&str, &[&str])] = if cfg!(windows) {
+        &[("py", &["-3.12"]), ("python3.12", &[])]
+    } else {
+        &[("python3.12", &[])]
+    };
+    for (bin, args) in candidates {
+        if let Some(ver) = probe_python_version(Path::new(bin), args) {
+            if ver.starts_with("3.12.") {
+                let mut cmd = Command::new(bin);
+                cmd.args(*args)
+                    .args(["-c", "import sys; print(sys.executable)"])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::null());
+                apply_no_window(&mut cmd);
+                if let Ok(out) = cmd.output() {
+                    if out.status.success() {
+                        let exe = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                        if !exe.is_empty() {
+                            return Some(exe);
+                        }
+                    }
+                }
+                return Some((*bin).to_string());
+            }
+        }
+    }
+    None
+}
+
 fn command_exists(program: &str) -> bool {
     let mut cmd = Command::new(program);
     cmd.arg("--version")
@@ -266,30 +325,42 @@ fn detect_environment(dir: &Path, cfg: &JanusAiConfig) -> PythonEnvironmentInfo 
     };
     let venv_ready = venv_ver.is_some();
     let uv_available = command_exists("uv");
+    let py312 = detect_python_312();
+    let python312_detected = py312.is_some();
+    let python312_path = py312.unwrap_or_default();
+
+    let build_info = |detected: bool, path: String, version: String, v_ready: bool| {
+        let (compat, warn) = python_compatibility(&version);
+        PythonEnvironmentInfo {
+            python_detected: detected,
+            python_path: path,
+            python_version: version,
+            python_compatible: compat,
+            python_warning: warn,
+            python312_detected,
+            python312_path: python312_path.clone(),
+            uv_available,
+            venv_ready: v_ready,
+            venv_path: v_dir.to_string_lossy().into_owned(),
+        }
+    };
 
     if !cfg.python_path.is_empty() {
         let custom = PathBuf::from(&cfg.python_path);
         if let Some(ver) = probe_python_version(&custom, &[]) {
-            return PythonEnvironmentInfo {
-                python_detected: true,
-                python_path: cfg.python_path.clone(),
-                python_version: ver,
-                uv_available,
-                venv_ready,
-                venv_path: v_dir.to_string_lossy().into_owned(),
-            };
+            return build_info(true, cfg.python_path.clone(), ver, venv_ready);
         }
     }
 
     if let Some(ver) = venv_ver {
-        return PythonEnvironmentInfo {
-            python_detected: true,
-            python_path: v_py.to_string_lossy().into_owned(),
-            python_version: ver,
-            uv_available,
-            venv_ready: true,
-            venv_path: v_dir.to_string_lossy().into_owned(),
-        };
+        return build_info(true, v_py.to_string_lossy().into_owned(), ver, true);
+    }
+
+    // Prefer Python 3.12 first if installed on the system, then generic Python 3.11+
+    if python312_detected {
+        if let Some(ver) = probe_python_version(Path::new(&python312_path), &[]) {
+            return build_info(true, python312_path.clone(), ver, venv_ready);
+        }
     }
 
     let candidates: &[(&str, &[&str])] = if cfg!(windows) {
@@ -300,25 +371,11 @@ fn detect_environment(dir: &Path, cfg: &JanusAiConfig) -> PythonEnvironmentInfo 
 
     for (bin, args) in candidates {
         if let Some(ver) = probe_python_version(Path::new(bin), args) {
-            return PythonEnvironmentInfo {
-                python_detected: true,
-                python_path: (*bin).to_string(),
-                python_version: ver,
-                uv_available,
-                venv_ready,
-                venv_path: v_dir.to_string_lossy().into_owned(),
-            };
+            return build_info(true, (*bin).to_string(), ver, venv_ready);
         }
     }
 
-    PythonEnvironmentInfo {
-        python_detected: false,
-        python_path: String::new(),
-        python_version: String::new(),
-        uv_available,
-        venv_ready,
-        venv_path: v_dir.to_string_lossy().into_owned(),
-    }
+    build_info(false, String::new(), String::new(), venv_ready)
 }
 
 const BUNDLED_SERVICE_FILES: &[(&str, &[u8])] = &[
@@ -326,6 +383,7 @@ const BUNDLED_SERVICE_FILES: &[(&str, &[u8])] = &[
     ("__main__.py", include_bytes!("../../python/janus_ai_service/__main__.py")),
     ("audit.py", include_bytes!("../../python/janus_ai_service/audit.py")),
     ("catalog.py", include_bytes!("../../python/janus_ai_service/catalog.py")),
+    ("diagnostics.py", include_bytes!("../../python/janus_ai_service/diagnostics.py")),
     ("orchestrator.py", include_bytes!("../../python/janus_ai_service/orchestrator.py")),
     ("qgis_client.py", include_bytes!("../../python/janus_ai_service/qgis_client.py")),
     ("server.py", include_bytes!("../../python/janus_ai_service/server.py")),
@@ -843,6 +901,7 @@ pub async fn janus_ai_ping_service(app: tauri::AppHandle) -> Result<SidecarHealt
             geoagent_available: health["geoagent_available"].as_bool().unwrap_or(false),
             mode: health["mode"].as_str().unwrap_or("standalone").into(),
             tools: tools_body["tools"].as_array().cloned().unwrap_or_default(),
+            diagnostics: health.get("diagnostics").cloned(),
         })
     })
     .await
@@ -1021,25 +1080,31 @@ pub async fn janus_ai_confirm_action(
 }
 
 #[tauri::command]
-pub async fn janus_ai_qgis_status() -> Result<crate::qgis::QgisStatusInfo, String> {
+pub async fn janus_ai_qgis_status(
+    profile_name: Option<String>,
+) -> Result<crate::qgis::QgisStatusInfo, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let custom_qgis = plugin_dir()
             .map(|d| read_config(&d).qgis_path)
             .unwrap_or_default();
-        Ok(crate::qgis::inspect_qgis_status(&custom_qgis))
+        Ok(crate::qgis::inspect_qgis_status(
+            &custom_qgis,
+            profile_name.as_deref(),
+        ))
     })
     .await
     .map_err(|_| "Falha ao consultar status do QGIS".to_string())?
 }
 
 #[tauri::command]
-pub async fn janus_ai_install_qgis_bridge() -> Result<crate::qgis::QgisStatusInfo, String> {
+pub async fn janus_ai_install_qgis_bridge(
+    profile_name: Option<String>,
+) -> Result<crate::qgis::QgisStatusInfo, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        crate::qgis::install_bridge_plugin()?;
         let custom_qgis = plugin_dir()
             .map(|d| read_config(&d).qgis_path)
             .unwrap_or_default();
-        Ok(crate::qgis::inspect_qgis_status(&custom_qgis))
+        crate::qgis::install_bridge_plugin(&custom_qgis, profile_name.as_deref())
     })
     .await
     .map_err(|_| "Falha ao instalar ponte QGIS".to_string())?

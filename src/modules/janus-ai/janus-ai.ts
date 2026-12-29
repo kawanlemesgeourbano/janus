@@ -11,6 +11,7 @@ import {
   type JanusAiRunResult,
   type JanusAiToolDescriptor,
   type PythonEnvironmentInfo,
+  type PythonRuntimeDiagnostics,
   type QgisStatusInfo,
   type SidecarStatusInfo
 } from '../../services/tauri';
@@ -34,6 +35,10 @@ export const EMPTY_ENVIRONMENT: PythonEnvironmentInfo = {
   pythonDetected: false,
   pythonPath: '',
   pythonVersion: '',
+  pythonCompatible: false,
+  pythonWarning: '',
+  python312Detected: false,
+  python312Path: '',
   uvAvailable: false,
   venvReady: false,
   venvPath: ''
@@ -67,6 +72,7 @@ export const janusAiLastRun = writable<JanusAiRunResult | null>(null);
 export const janusAiRunHistory = writable<JanusAiRunResult[]>([]);
 export const janusAiQgisStatus = writable<QgisStatusInfo | null>(null);
 export const janusAiLastToolResult = writable<Record<string, unknown> | null>(null);
+export const janusAiDiagnostics = writable<PythonRuntimeDiagnostics | null>(null);
 
 export function recordJanusAiRun(run: JanusAiRunResult) {
   janusAiLastRun.set(run);
@@ -129,12 +135,16 @@ export function createJanusAiController(onStatus: (status: JanusAiState) => void
 
   async function refreshToolsIfRunning() {
     if (!tauriService.isNative || !state.sidecar.running) {
-      if (!state.sidecar.running) janusAiTools.set([]);
+      if (!state.sidecar.running) {
+        janusAiTools.set([]);
+        janusAiDiagnostics.set(null);
+      }
       return;
     }
     try {
       const health = await tauriService.janusAiPingService();
       janusAiTools.set(health.tools ?? []);
+      janusAiDiagnostics.set(health.diagnostics ?? null);
     } catch (error) {
       appendJanusAiLog('warn', `Falha ao atualizar ferramentas do sidecar: ${String(error)}`);
     }
@@ -266,12 +276,14 @@ export function createJanusAiController(onStatus: (status: JanusAiState) => void
         const next = await tauriService.janusAiStopService();
         state = { ...next, busy: false };
         janusAiTools.set([]);
+        janusAiDiagnostics.set(null);
         appendJanusAiLog('info', 'Serviço Python encerrado.');
         emit();
         return;
       }
       const health = await tauriService.janusAiPingService();
       janusAiTools.set(health.tools ?? []);
+      janusAiDiagnostics.set(health.diagnostics ?? null);
       const next = await tauriService.janusAiStatus();
       state = { ...next, busy: false };
       appendJanusAiLog(
