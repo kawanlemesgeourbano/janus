@@ -16,6 +16,7 @@ import { createUpdaterController } from '../services/updater';
 import { createPluginController } from '../modules/plugins/plugin-manager';
 import { createModuleRegistry, modulesMessage } from '../modules/plugins/registry';
 import { createFontController } from '../modules/fonts/fonts';
+import { createJanusAiController } from '../modules/janus-ai/janus-ai';
 import { checkAiConnection, requestHourlyWelcome } from '../modules/ai/ai';
 import { Sound } from '../modules/avatar/sound';
 import { sanitizePrefs, STORAGE_PREFS_KEY, type City } from './config';
@@ -33,6 +34,7 @@ import {
   fontStatus,
   greetingTick,
   groups,
+  janusAiStatus,
   notify,
   onboardingStage,
   pluginStatus,
@@ -232,6 +234,10 @@ async function boot() {
     fontStatus.set(status);
   });
 
+  const janusAiController = createJanusAiController((status) => {
+    janusAiStatus.set(status);
+  });
+
   const updaterController = createUpdaterController((status) => updaterStatus.set(status));
 
   async function handleUnifiedPluginImport(file: File) {
@@ -266,6 +272,11 @@ async function boot() {
     props: {
       onPluginOperate: (action, enabled) => void pluginController.operate(action, enabled),
       onPluginImport: (file) => void handleUnifiedPluginImport(file),
+      onJanusAiOperate: (action, enabled) => void janusAiController.operate(action, enabled),
+      onJanusAiService: (action) => void janusAiController.serviceAction(action),
+      onJanusAiSaveConfig: (config) => void janusAiController.saveConfig(config),
+      onJanusAiSetupVenv: () => void janusAiController.setupVenv(),
+      onJanusAiInstallDeps: () => void janusAiController.installDeps(),
       onSelectFont: (role, file) => void fontController.selectFont(role, file),
       onRestoreFont: (role) => void fontController.restoreFont(role),
       onModuleToggle: (id, enabled) => void moduleRegistry.toggleModule(id, enabled),
@@ -419,6 +430,7 @@ async function boot() {
   await pluginController.init();
   await moduleRegistry.init();
   await fontController.init();
+  await janusAiController.init();
 
   // Restore Supabase session (if configured) and decide initial opening screen
   const sessionUser = await supabaseService.getSession();

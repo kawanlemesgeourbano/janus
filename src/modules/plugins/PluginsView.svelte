@@ -1,17 +1,19 @@
 <script lang="ts">
   import Button from '../../components/common/Button.svelte';
-  import { pluginStatus, radialLayout, reactMascot } from '../../app/state';
-  import { showPage, showRadial } from '../../app/navigation';
+  import { janusAiStatus, pluginStatus, radialLayout, reactMascot } from '../../app/state';
+  import { openChat, showPage, showRadial } from '../../app/navigation';
   import { installedModules, modulesBusy, modulesMessage } from './registry';
 
   let {
     onPluginOperate,
     onPluginImport,
+    onJanusAiOperate,
     onModuleToggle,
     onModuleRemove
   }: {
     onPluginOperate: (action: 'install' | 'toggle' | 'remove', enabled?: boolean) => void;
     onPluginImport: (file: File) => void;
+    onJanusAiOperate: (action: 'install' | 'toggle' | 'remove', enabled?: boolean) => void;
     onModuleToggle: (id: string, enabled: boolean) => void;
     onModuleRemove: (id: string) => void;
   } = $props();
@@ -97,6 +99,62 @@
           {$pluginStatus.enabled ? 'Desativar' : 'Ativar'}
         </Button>
         <Button variant="ghost" disabled={$pluginStatus.busy} onclick={() => onPluginOperate('remove')}>
+          Remover
+        </Button>
+      {/if}
+    </div>
+  </article>
+
+  <!-- Built-in official module: JanusAI -->
+  <article class="plugin-list-row">
+    <div style="min-width:0;">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <h3 style="margin:0;">JanusAI</h3>
+        <span class="group-count-badge">GeoAgent</span>
+      </div>
+      <p class="small" style="margin:3px 0 2px;">
+        Central de agentes geoespaciais com LLMs, QGIS e ferramentas vetoriais controladas.
+      </p>
+      <p class="plugin-state" role="status">
+        {$janusAiStatus.busy ? 'Aguarde…' : $janusAiStatus.message}
+      </p>
+    </div>
+    <div class="plugin-actions">
+      {#if !$janusAiStatus.installed}
+        <Button
+          variant="secondary"
+          disabled={$janusAiStatus.busy}
+          onclick={() => {
+            reactMascot('scanning', 'scan');
+            onJanusAiOperate('install');
+          }}
+        >
+          Instalar
+        </Button>
+      {:else}
+        {#if $janusAiStatus.enabled}
+          <Button
+            variant="primary"
+            style="width:auto;padding:6px 10px;"
+            disabled={$janusAiStatus.busy}
+            onclick={() => void openChat()}
+          >
+            Abrir
+          </Button>
+        {/if}
+        <Button
+          variant="secondary"
+          role="switch"
+          aria-checked={$janusAiStatus.enabled}
+          disabled={$janusAiStatus.busy}
+          onclick={() => {
+            reactMascot('wink', 'toggle');
+            onJanusAiOperate('toggle', !$janusAiStatus.enabled);
+          }}
+        >
+          {$janusAiStatus.enabled ? 'Desativar' : 'Ativar'}
+        </Button>
+        <Button variant="ghost" disabled={$janusAiStatus.busy} onclick={() => onJanusAiOperate('remove')}>
           Remover
         </Button>
       {/if}

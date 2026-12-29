@@ -6,6 +6,7 @@
   import ResizeHandles from '../components/layout/ResizeHandles.svelte';
   import Notifications from '../components/feedback/Notifications.svelte';
   import ChatView from '../modules/ai/ChatView.svelte';
+  import JanusAiHub from '../modules/janus-ai/JanusAiHub.svelte';
   import RadialMenu from '../modules/radial/RadialMenu.svelte';
   import SettingsModal from '../modules/dialogs/SettingsModal.svelte';
   import ProjectEditorModal from '../modules/dialogs/ProjectEditorModal.svelte';
@@ -21,6 +22,7 @@
     activePage,
     chatOpen,
     compact,
+    janusAiStatus,
     maximized,
     onboardingStage,
     pickerState,
@@ -29,11 +31,16 @@
     radialShown
   } from './state';
   import { bindNavigationRoot, enterRadialHover, leaveRadialHover, setCompact } from './navigation';
-  import { tauriService } from '../services/tauri';
+  import { tauriService, type JanusAiConfig } from '../services/tauri';
 
   let {
     onPluginOperate,
     onPluginImport,
+    onJanusAiOperate,
+    onJanusAiService,
+    onJanusAiSaveConfig,
+    onJanusAiSetupVenv,
+    onJanusAiInstallDeps,
     onSelectFont,
     onRestoreFont,
     onModuleToggle,
@@ -44,6 +51,11 @@
   }: {
     onPluginOperate: (action: 'install' | 'toggle' | 'remove', enabled?: boolean) => void;
     onPluginImport: (file: File) => void;
+    onJanusAiOperate: (action: 'install' | 'toggle' | 'remove', enabled?: boolean) => void;
+    onJanusAiService: (action: 'start' | 'stop' | 'ping') => void;
+    onJanusAiSaveConfig: (config: JanusAiConfig) => void;
+    onJanusAiSetupVenv: () => void;
+    onJanusAiInstallDeps: () => void;
     onSelectFont: (role: FontRole, file: File) => void;
     onRestoreFont: (role: FontRole) => void;
     onModuleToggle: (id: string, enabled: boolean) => void;
@@ -152,13 +164,23 @@
     {#if $onboardingStage !== 'done'}
       <OnboardingFlow />
     {:else if $chatOpen}
-      <ChatView />
+      {#if $janusAiStatus.enabled}
+        <JanusAiHub
+          onServiceAction={onJanusAiService}
+          onSaveConfig={onJanusAiSaveConfig}
+          onSetupVenv={onJanusAiSetupVenv}
+          onInstallDeps={onJanusAiInstallDeps}
+        />
+      {:else}
+        <ChatView />
+      {/if}
     {:else}
       <div class="shell-body">
         <Sidebar />
         <Workspace
           {onPluginOperate}
           {onPluginImport}
+          {onJanusAiOperate}
           {onModuleToggle}
           {onModuleRemove}
         />

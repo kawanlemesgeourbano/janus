@@ -33,7 +33,7 @@ const VALID_SECTORS=['producao','controle-qualidade','atendimento-externo','gere
  */
 export function parseModulePlugin(value){
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Manifesto de módulo inválido.');
- if(value.schema!==1||typeof value.id!=='string'||!VALID_MODULE_ID.test(value.id)||['menu-circular','fontes'].includes(value.id)){
+ if(value.schema!==1||typeof value.id!=='string'||!VALID_MODULE_ID.test(value.id)||['menu-circular','fontes','janus-ai'].includes(value.id)){
   throw Error('Identificador de plugin inválido (use letras minúsculas, números ou hífen).');
  }
  if(!MODULE_KINDS.includes(value.kind))throw Error('Tipo de módulo não suportado. Use interface.theme ou workspace.panel.');

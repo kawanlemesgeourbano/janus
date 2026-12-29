@@ -60,3 +60,12 @@ Há três papéis semânticos: `--font-title`, `--font-subtitle` e `--font-body`
 A instalação ativa o plugin e exibe a aba imediatamente. Desativar oculta a aba e restaura os padrões temporariamente; reativar recupera as escolhas. Remover apaga somente o pacote, o estado e as três fontes deste plugin. Não afeta Menu circular, projetos ou outras preferências.
 
 No Windows os dados ficam em `dados/plugins/fontes.json`, `fontes-state.json` e `fontes-title.json`, `fontes-subtitle.json`, `fontes-body.json`. Cada arquivo de fonte armazena nome e bytes locais, sem depender do caminho original. Na prévia web, os bytes ficam no IndexedDB. Nenhuma fonte pessoal é enviada ao GitHub ou à IA. O atualizador preserva a pasta dados. A importação manual de layout continua exclusiva ao formato circular; Fontes deve ser instalado pelo botão Baixar.
+
+## Central de agentes geoespaciais: JanusAI
+
+O plugin oficial **JanusAI** (`schema: 1`, `id: janus-ai`, `kind: agent.geospatial`, `permissions: ["agent.geospatial", "service.local"]`) adiciona uma central geoespacial baseada no [GeoAgent (OpenGeo)](https://github.com/opengeos/GeoAgent) com suporte a Gemini e outros provedores LLM, 9 ferramentas vetoriais controladas, visualização cartográfica offline, trilha auditável e ponte opcional para projetos abertos do QGIS (`janus_qgis_bridge`).
+
+- **Isolamento:** todos os arquivos e o ambiente virtual Python ficam em `dados/plugins/janus-ai/`, sem modificar projetos do usuário nem o Python do QGIS.
+- **Fallback automático:** desativar o JanusAI encerra o serviço Python local e restaura o chat leve clássico do Janus.
+- **Documentação completa:** consulte [JANUS-AI.md](JANUS-AI.md).
+

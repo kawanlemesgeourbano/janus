@@ -1,0 +1,9 @@
+# Core geospatial agent framework (Phase 3+)
+GeoAgent[gemini]>=1.9.1
+
+# Standalone geospatial vector analysis stack (Phase 4+)
+geopandas>=1.0.0
+shapely>=2.0.0
+pyogrio>=0.10.0
+pyproj>=3.6.0
+pandas>=2.2.0
