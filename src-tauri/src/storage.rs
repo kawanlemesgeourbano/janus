@@ -68,6 +68,13 @@ pub fn modules_dir() -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+pub fn janus_ai_dir() -> Result<PathBuf, String> {
+    let dir = plugins_dir()?.join("janus-ai");
+    normal_file(&dir)?;
+    fs::create_dir_all(&dir).map_err(|_| "Não foi possível preparar a pasta do plugin JanusAI")?;
+    Ok(dir)
+}
+
 /// Copies any legacy `<exe_dir>/dados` files into the user-level data folder without overwriting newer data.
 pub fn migrate_legacy_data() {
     let Ok(exe) = std::env::current_exe() else { return; };

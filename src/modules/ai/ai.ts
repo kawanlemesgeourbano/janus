@@ -160,12 +160,35 @@ export async function connectAiAgent(key: string, config: AgentConfig): Promise<
   const cleanConfig: AgentConfig = {
     provider: config.provider,
     baseUrl: config.baseUrl.trim().replace(/\/$/, ''),
-    model: config.model.trim()
+    model: config.model.trim(),
+    ...(config.temperature !== undefined ? { temperature: config.temperature } : {}),
+    ...(config.maxTokens !== undefined ? { maxTokens: config.maxTokens } : {})
   };
   if (!cleanConfig.model || !cleanConfig.baseUrl) {
     throw Error('Preencha o endereço da API e o modelo.');
   }
   return tauriService.aiConnect(key.trim(), cleanConfig);
+}
+
+export async function testAiConnection(
+  key: string,
+  config: AgentConfig,
+  legacyModel: string
+): Promise<string> {
+  if (!tauriService.isNative) {
+    throw Error('O teste de conexão está disponível no aplicativo nativo.');
+  }
+  const cleanConfig: AgentConfig = {
+    provider: config.provider,
+    baseUrl: config.baseUrl.trim().replace(/\/$/, ''),
+    model: config.model.trim(),
+    ...(config.temperature !== undefined ? { temperature: config.temperature } : {}),
+    ...(config.maxTokens !== undefined ? { maxTokens: config.maxTokens } : {})
+  };
+  if (!cleanConfig.model || !cleanConfig.baseUrl) {
+    throw Error('Preencha o endereço da API e o modelo.');
+  }
+  return tauriService.aiTestConnection(cleanConfig, key.trim() ? key.trim() : null, legacyModel);
 }
 
 export async function disconnectAiAgent(): Promise<void> {

@@ -5,6 +5,8 @@ mod update_protocol;
 mod updates;
 mod plugins;
 mod fonts;
+mod janus_ai;
+mod qgis;
 mod storage;
 mod window_shape;
 use paste::*;
@@ -143,7 +145,8 @@ fn main() {
         .manage(PasteTarget::default())
         .manage(updates::Updates::default())
         .manage(plugins::Plugins::default())
-        .on_window_event(|window,event|{if matches!(event,tauri::WindowEvent::CloseRequested{..}){updates::on_close(window.app_handle());}})
+        .manage(janus_ai::JanusAiRuntime::default())
+        .on_window_event(|window,event|{if matches!(event,tauri::WindowEvent::CloseRequested{..}){janus_ai::shutdown_on_close(window.app_handle());updates::on_close(window.app_handle());}})
         .setup(|app| {
             if matches!(updates::startup(),Ok(true)){app.handle().exit(0);return Ok(());}
             if !updates::is_probe() {
@@ -168,6 +171,6 @@ fn main() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load_settings, save_settings, copy_text, paste_text,configure_shortcuts,display_name,set_tracking,dock_window,window_side,ai_status,ai_connect,ai_remove,ai_ask,updates::update_status,updates::update_apply,updates::update_check,updates::update_automatic,updates::update_healthy,updates::update_is_probe,fonts::font_plugin_status,fonts::font_plugin_install,fonts::font_plugin_toggle,fonts::font_plugin_remove,fonts::font_file,plugins::plugin_status,plugins::plugin_import,plugins::plugin_install,plugins::plugin_toggle,plugins::plugin_remove,plugins::plugin_modules_list,plugins::plugin_module_save,plugins::plugin_module_toggle,plugins::plugin_module_remove,window_shape::radial_region])
+        .invoke_handler(tauri::generate_handler![load_settings, save_settings, copy_text, paste_text,configure_shortcuts,display_name,set_tracking,dock_window,window_side,ai_status,ai_connect,ai_test_connection,ai_remove,ai_ask,updates::update_status,updates::update_apply,updates::update_check,updates::update_automatic,updates::update_healthy,updates::update_is_probe,fonts::font_plugin_status,fonts::font_plugin_install,fonts::font_plugin_toggle,fonts::font_plugin_remove,fonts::font_file,plugins::plugin_status,plugins::plugin_import,plugins::plugin_install,plugins::plugin_toggle,plugins::plugin_remove,plugins::plugin_modules_list,plugins::plugin_module_save,plugins::plugin_module_toggle,plugins::plugin_module_remove,janus_ai::janus_ai_status,janus_ai::janus_ai_install,janus_ai::janus_ai_toggle,janus_ai::janus_ai_remove,janus_ai::janus_ai_save_config,janus_ai::janus_ai_setup_venv,janus_ai::janus_ai_install_deps,janus_ai::janus_ai_start_service,janus_ai::janus_ai_stop_service,janus_ai::janus_ai_ping_service,janus_ai::janus_ai_chat,janus_ai::janus_ai_confirm_action,janus_ai::janus_ai_qgis_status,janus_ai::janus_ai_install_qgis_bridge,janus_ai::janus_ai_execute_tool,janus_ai::janus_ai_preview_layer,janus_ai::janus_ai_audit_history,window_shape::radial_region])
         .run(context).expect("Não foi possível iniciar o Janus");
 }

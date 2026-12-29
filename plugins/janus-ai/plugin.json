@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "id": "janus-ai",
+  "kind": "agent.geospatial",
+  "name": "JanusAI",
+  "description": "Central de agentes geoespaciais baseada no GeoAgent (OpenGeo) com suporte a LLMs, QGIS e análise vetorial controlada.",
+  "permissions": ["agent.geospatial", "service.local"]
+}

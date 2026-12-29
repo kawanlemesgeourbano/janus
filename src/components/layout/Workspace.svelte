@@ -31,6 +31,7 @@
     groupedVisibleDivergences,
     groups,
     guidanceMenuData,
+    janusAiStatus,
     keyIssues,
     prefs,
     projectEditorMode,
@@ -47,6 +48,7 @@
   } from '../../app/state';
   import {
     closeSearch,
+    openChat,
     openSettings,
     resetProjectFilters,
     showPage,
@@ -56,11 +58,13 @@
   let {
     onPluginOperate,
     onPluginImport,
+    onJanusAiOperate,
     onModuleToggle,
     onModuleRemove
   }: {
     onPluginOperate: (action: 'install' | 'toggle' | 'remove', enabled?: boolean) => void;
     onPluginImport: (file: File) => void;
+    onJanusAiOperate: (action: 'install' | 'toggle' | 'remove', enabled?: boolean) => void;
     onModuleToggle: (id: string, enabled: boolean) => void;
     onModuleRemove: (id: string) => void;
   } = $props();
@@ -266,6 +270,11 @@
           {panel.tabLabel} <span>{panel.items.length}</span>
         </button>
       {/each}
+      {#if $janusAiStatus.enabled}
+        <button type="button" onclick={() => void openChat()}>
+          JanusAI <span>{$janusAiStatus.sidecar.running ? 'ON' : 'Geo'}</span>
+        </button>
+      {/if}
       <div class="project-tools">
         <button
           id="plugins-tab"
@@ -587,7 +596,7 @@
 
   <!-- Page: Plugins+ -->
   {#if $activePage === 'plugins'}
-    <PluginsView {onPluginOperate} {onPluginImport} {onModuleToggle} {onModuleRemove} />
+    <PluginsView {onPluginOperate} {onPluginImport} {onJanusAiOperate} {onModuleToggle} {onModuleRemove} />
   {/if}
 
   <!-- Fallback: No Active Menu -->

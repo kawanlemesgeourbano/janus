@@ -7,7 +7,145 @@ export const isNative = typeof window !== 'undefined' && '__TAURI_INTERNALS__' i
 
 export type ShortcutBinding = { id: string; shortcut: string };
 export type ShortcutIssue = { id: string; message: string };
-export type AgentConfig = { provider: string; baseUrl: string; model: string };
+export type AgentConfig = {
+  provider: string;
+  baseUrl: string;
+  model: string;
+  temperature?: number;
+  maxTokens?: number;
+};
+export type JanusAiConfig = {
+  permissionProfile: 'read_only' | 'export_safe' | 'write_guarded';
+  pythonPath: string;
+  qgisPath: string;
+  timeoutSeconds: number;
+  autoStartSidecar: boolean;
+};
+export type PythonEnvironmentInfo = {
+  pythonDetected: boolean;
+  pythonPath: string;
+  pythonVersion: string;
+  uvAvailable: boolean;
+  venvReady: boolean;
+  venvPath: string;
+};
+export type SidecarStatusInfo = {
+  running: boolean;
+  pid: number | null;
+  port: number | null;
+  pythonVersion: string;
+  geoagentAvailable: boolean;
+  serviceVersion: string;
+  statusMessage: string;
+  lastError: string;
+};
+export type JanusAiToolDescriptor = {
+  name: string;
+  title: string;
+  category: string;
+  description: string;
+  permission_level: string;
+  requires_confirmation: boolean;
+  implemented: boolean;
+  engines: string[];
+};
+export type JanusAiNativeStatus = {
+  installed: boolean;
+  enabled: boolean;
+  descriptor: {
+    schema: number;
+    id: string;
+    kind: string;
+    name: string;
+    description: string;
+    permissions: string[];
+  } | null;
+  config: JanusAiConfig;
+  environment: PythonEnvironmentInfo;
+  sidecar: SidecarStatusInfo;
+  message: string;
+};
+export type SidecarHealthResponse = {
+  ok: boolean;
+  service: string;
+  version: string;
+  pythonVersion: string;
+  geoagentAvailable: boolean;
+  mode: string;
+  tools: JanusAiToolDescriptor[];
+};
+export type JanusAiExecutionStep = {
+  id: string;
+  title: string;
+  status: 'pending' | 'running' | 'done' | 'error' | 'blocked';
+  detail?: string;
+};
+export type JanusAiPendingConfirmation = {
+  confirmationId: string;
+  runId: string;
+  toolName: string;
+  description: string;
+  args: Record<string, unknown>;
+  destructive: boolean;
+};
+export type JanusAiRunResult = {
+  ok: boolean;
+  runId: string;
+  status: 'running' | 'done' | 'error';
+  engine: string;
+  provider: string;
+  model: string;
+  permissionProfile: string;
+  interpretation: string;
+  steps: JanusAiExecutionStep[];
+  plannedTools: string[];
+  toolCalls: Record<string, unknown>[];
+  cancelledTools: string[];
+  pendingConfirmations: JanusAiPendingConfirmation[];
+  answer: string;
+  warnings: string[];
+  errors: string[];
+  elapsedMs: number;
+};
+export type QgisStatusInfo = {
+  qgisInstalled: boolean;
+  qgisVersion: string;
+  qgisExecutable: string;
+  qgisPython: string;
+  bridgeInstalled: boolean;
+  bridgeConnected: boolean;
+  bridgePort: number | null;
+  projectTitle: string;
+  projectPath: string;
+  layerCount: number;
+  mode: string;
+  message: string;
+};
+export type GeoPreviewFeature = {
+  id: string;
+  properties: Record<string, unknown>;
+  geometry: { type: string; coordinates: unknown } | null;
+};
+export type GeoPreviewPayload = {
+  ok: boolean;
+  layer: string;
+  source: string;
+  crs: string;
+  engine: string;
+  total_features: number;
+  returned_features: number;
+  bbox: [number, number, number, number] | null;
+  features: GeoPreviewFeature[];
+};
+export type AuditHistoryEntry = {
+  timestamp: string;
+  kind: string;
+  name: string;
+  ok: boolean;
+  permission_profile: string;
+  summary: string;
+  details: Record<string, unknown>;
+};
 export type UpdateStatus = {
   automatic: boolean;
   lastCheck: number;
@@ -148,9 +286,45 @@ export const tauriService = {
   // AI commands
   aiStatus: (legacyModel: string) => invoke<AgentConfig | null>('ai_status', { legacyModel }),
   aiConnect: (key: string, config: AgentConfig) => invoke<AgentConfig>('ai_connect', { key, config }),
+  aiTestConnection: (config: AgentConfig, key: string | null, legacyModel: string) =>
+    invoke<string>('ai_test_connection', { config, key, legacyModel }),
   aiRemove: () => invoke<void>('ai_remove'),
   aiAsk: (question: string, context: string, legacyModel: string, welcome: boolean) =>
     invoke<string>('ai_ask', { question, context, legacyModel, welcome }),
+
+  // JanusAI plugin & Python sidecar commands
+  janusAiStatus: () => invoke<JanusAiNativeStatus>('janus_ai_status'),
+  janusAiInstall: () => invoke<JanusAiNativeStatus>('janus_ai_install'),
+  janusAiToggle: (enabled: boolean) => invoke<JanusAiNativeStatus>('janus_ai_toggle', { enabled }),
+  janusAiRemove: () => invoke<JanusAiNativeStatus>('janus_ai_remove'),
+  janusAiSaveConfig: (config: JanusAiConfig) => invoke<JanusAiNativeStatus>('janus_ai_save_config', { config }),
+  janusAiSetupVenv: () => invoke<JanusAiNativeStatus>('janus_ai_setup_venv'),
+  janusAiInstallDeps: () => invoke<JanusAiNativeStatus>('janus_ai_install_deps'),
+  janusAiStartService: () => invoke<JanusAiNativeStatus>('janus_ai_start_service'),
+  janusAiStopService: () => invoke<JanusAiNativeStatus>('janus_ai_stop_service'),
+  janusAiPingService: () => invoke<SidecarHealthResponse>('janus_ai_ping_service'),
+  janusAiChat: (
+    question: string,
+    history: { role: string; text: string }[],
+    projectContext: unknown,
+    legacyModel: string
+  ) =>
+    invoke<JanusAiRunResult>('janus_ai_chat', {
+      question,
+      history,
+      projectContext: projectContext ?? null,
+      legacyModel
+    }),
+  janusAiConfirmAction: (confirmationId: string, approved: boolean) =>
+    invoke<boolean>('janus_ai_confirm_action', { confirmationId, approved }),
+  janusAiQgisStatus: () => invoke<QgisStatusInfo>('janus_ai_qgis_status'),
+  janusAiInstallQgisBridge: () => invoke<QgisStatusInfo>('janus_ai_install_qgis_bridge'),
+  janusAiExecuteTool: (toolName: string, args: Record<string, unknown>, confirmed = false) =>
+    invoke<Record<string, unknown>>('janus_ai_execute_tool', { toolName, args, confirmed }),
+  janusAiPreviewLayer: (sourcePath: string | null, layerName: string | null) =>
+    invoke<GeoPreviewPayload>('janus_ai_preview_layer', { sourcePath, layerName }),
+  janusAiAuditHistory: () =>
+    invoke<{ ok: boolean; entries: AuditHistoryEntry[] }>('janus_ai_audit_history'),
 
   // Plugin commands
   pluginStatus: <T>() => invoke<T>('plugin_status'),

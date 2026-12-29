@@ -4,7 +4,7 @@
   import Button from '../../components/common/Button.svelte';
   import FontsPanel from '../fonts/FontsPanel.svelte';
   import type { FontRole } from '../fonts/fonts';
-  import { connectAiAgent, disconnectAiAgent, PROVIDER_DEFAULTS, providerFormatHelp } from '../ai/ai';
+  import { connectAiAgent, disconnectAiAgent, PROVIDER_DEFAULTS, providerFormatHelp, testAiConnection } from '../ai/ai';
   import { agentLabel } from '../../models/interaction-model.mjs';
   import { tauriService } from '../../services/tauri';
   import {
@@ -72,6 +72,8 @@
   let agentUrl = $state(PROVIDER_DEFAULTS.gemini);
   let agentKey = $state('');
   let agentModel = $state('gemini-flash-latest');
+  let agentTemperature = $state('0.2');
+  let agentMaxTokens = $state('2048');
 
   let open = $derived($activeModal === 'settings');
   let isAdminGerencia = $derived($authUser?.adminSector === 'gerencia');
@@ -86,9 +88,23 @@
       agentProvider = cfg.provider;
       agentUrl = cfg.baseUrl;
       agentModel = cfg.model;
+      agentTemperature = cfg.temperature !== undefined ? String(cfg.temperature) : '0.2';
+      agentMaxTokens = cfg.maxTokens !== undefined ? String(cfg.maxTokens) : '2048';
       agentKey = '';
     }
   });
+
+  function buildAgentDraft() {
+    const tempNum = Number(agentTemperature);
+    const maxNum = Number(agentMaxTokens);
+    return {
+      provider: agentProvider,
+      baseUrl: agentUrl,
+      model: agentModel,
+      ...(agentTemperature.trim() !== '' && Number.isFinite(tempNum) ? { temperature: tempNum } : {}),
+      ...(agentMaxTokens.trim() !== '' && Number.isFinite(maxNum) ? { maxTokens: Math.round(maxNum) } : {})
+    };
+  }
 
   function closeModal() {
     activeModal.set(null);
@@ -137,11 +153,7 @@
     aiBusy.set(true);
     aiStatusMessage.set('Testando conexão com o provedor…');
     try {
-      const cfg = await connectAiAgent(agentKey, {
-        provider: agentProvider,
-        baseUrl: agentUrl,
-        model: agentModel
-      });
+      const cfg = await connectAiAgent(agentKey, buildAgentDraft());
       connectedAgent.set(cfg);
       updatePrefs((p) => {
         if (cfg.provider === 'gemini') p.geminiModel = cfg.model;
@@ -155,6 +167,22 @@
       await configureAppShortcuts();
       activeModal.set(null);
       await openChat();
+    } catch (e) {
+      aiStatusMessage.set(String(e));
+      reactMascot('glitch', 'glitch');
+    } finally {
+      aiBusy.set(false);
+    }
+  }
+
+  async function handleTestAi() {
+    if ($aiBusy) return;
+    aiBusy.set(true);
+    aiStatusMessage.set('Testando conexão com o provedor…');
+    try {
+      const msg = await testAiConnection(agentKey, buildAgentDraft(), $prefs.geminiModel);
+      aiStatusMessage.set(msg);
+      reactMascot('happy', 'connected');
     } catch (e) {
       aiStatusMessage.set(String(e));
       reactMascot('glitch', 'glitch');
@@ -700,9 +728,44 @@
           bind:value={agentModel}
         />
 
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;">
+          <div>
+            <label class="field-label" style="margin-top:0;" for="agent-temperature">TEMPERATURA (0–2)</label>
+            <input
+              id="agent-temperature"
+              type="number"
+              min="0"
+              max="2"
+              step="0.1"
+              placeholder="0.2"
+              bind:value={agentTemperature}
+            />
+          </div>
+          <div>
+            <label class="field-label" style="margin-top:0;" for="agent-max-tokens">MÁX. TOKENS</label>
+            <input
+              id="agent-max-tokens"
+              type="number"
+              min="64"
+              max="65536"
+              step="128"
+              placeholder="2048"
+              bind:value={agentMaxTokens}
+            />
+          </div>
+        </div>
+
         <div style="display:flex;gap:8px;margin-top:12px;">
           <Button variant="primary" disabled={$aiBusy} onclick={() => void handleConnectAi()}>
             Confirmar e conectar
+          </Button>
+          <Button
+            variant="secondary"
+            style="width:auto;padding:0 10px;flex-shrink:0;"
+            disabled={$aiBusy}
+            onclick={() => void handleTestAi()}
+          >
+            Testar
           </Button>
           <Button
             variant="secondary"

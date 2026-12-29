@@ -12,6 +12,7 @@ import { Sound } from '../modules/avatar/sound';
 import type { ChatMessage } from '../modules/ai/ai';
 import type { Layout, PluginStatus } from '../modules/plugins/plugin-manager';
 import type { FontState } from '../modules/fonts/fonts';
+import { INITIAL_JANUS_AI_STATE, type JanusAiState } from '../modules/janus-ai/janus-ai';
 import type { UpdaterViewState } from '../services/updater';
 import { tauriService, type AgentConfig } from '../services/tauri';
 import { supabaseService, type AuthUser } from '../services/supabase';
@@ -90,6 +91,7 @@ export const fontStatus = writable<FontState>({
   message: 'Disponível para baixar',
   selectedNames: {}
 });
+export const janusAiStatus = writable<JanusAiState>(structuredClone(INITIAL_JANUS_AI_STATE));
 export const updaterStatus = writable<UpdaterViewState>({
   automatic: true,
   ready: false,

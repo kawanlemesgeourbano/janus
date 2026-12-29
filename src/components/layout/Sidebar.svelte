@@ -10,12 +10,13 @@
     connectedAgent,
     filledParameters,
     groups,
+    janusAiStatus,
     prefs,
     projectEditorMode,
     reactMascot,
     updatePrefs
   } from '../../app/state';
-  import { openSettings, resetProjectFilters, showPage } from '../../app/navigation';
+  import { openChat, openSettings, resetProjectFilters, showPage } from '../../app/navigation';
   import { Sound } from '../../modules/avatar/sound';
   import { activePluginPanels } from '../../modules/plugins/registry';
 
@@ -134,6 +135,20 @@
         <span class="pill-count">{panel.items.length}</span>
       </button>
     {/each}
+
+    {#if $janusAiStatus.enabled}
+      <button
+        type="button"
+        class="sidebar-nav-btn"
+        onclick={() => {
+          Sound.play('navigate');
+          void openChat();
+        }}
+      >
+        <span>JanusAI</span>
+        <span class="pill-count">{$janusAiStatus.sidecar.running ? 'ON' : 'Geo'}</span>
+      </button>
+    {/if}
 
     <button
       type="button"
